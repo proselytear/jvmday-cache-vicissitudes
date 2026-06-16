@@ -1,0 +1,15 @@
+@startuml
+title Serialization release compatibility
+participant "Release N" as Old
+participant Redis
+participant "Release N+1" as New
+database PostgreSQL
+
+Old -> Redis: SET ProductCardCacheDto schemaVersion=1
+New -> Redis: GET product-card
+Redis --> New: schemaVersion=1 payload
+New -> New: detect unsupported schema
+New -> PostgreSQL: fallback load
+New -> Redis: SET schemaVersion=2
+@enduml
+

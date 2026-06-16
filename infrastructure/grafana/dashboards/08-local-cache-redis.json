@@ -1,0 +1,25 @@
+{
+  "uid": "cache-local-redis",
+  "title": "08 Local Cache + Redis",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Local stale reads by instance",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [{"expr": "sum by (instance) (increase(cache_demo_local_cache_stale_reads_total[5m]))"}],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "App instances RPS",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [{"expr": "sum by (instance) (rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\"}[1m]))"}],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+    }
+  ]
+}

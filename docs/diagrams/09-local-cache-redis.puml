@@ -1,0 +1,23 @@
+@startuml
+title Local cache plus Redis
+actor Client
+participant "app-a" as A
+participant "app-b" as B
+database "Redis" as Redis
+database "PostgreSQL" as DB
+
+Client -> A: GET product
+A -> Redis: miss
+A -> DB: load version=1
+A -> A: put Caffeine version=1
+A -> Redis: SET version=1
+
+Client -> B: PATCH product
+B -> DB: update version=2
+B -> Redis: DEL product-card
+
+Client -> A: GET product
+A -> A: Caffeine hit version=1
+A --> Client: stale local response
+@enduml
+

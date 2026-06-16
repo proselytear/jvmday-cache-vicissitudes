@@ -1,0 +1,21 @@
+@startuml
+title Cache-aside read
+actor Client
+participant App
+database Redis
+database PostgreSQL
+
+Client -> App: read key
+App -> Redis: GET key
+alt cache hit
+  Redis --> App: cached DTO
+  App --> Client: cached response
+else cache miss
+  Redis --> App: nil
+  App -> PostgreSQL: load
+  PostgreSQL --> App: row
+  App -> Redis: SET key ttl
+  App --> Client: fresh response
+end
+@enduml
+

@@ -1,0 +1,20 @@
+@startuml
+title Stale data after update
+actor Client
+participant App
+database Redis
+database PostgreSQL
+
+Client -> App: GET product card
+App -> Redis: SET version=1
+Client -> App: PATCH product
+App -> PostgreSQL: update version=2
+PostgreSQL --> App: ok
+note over App,Redis
+Bug branch skips eviction.
+end note
+Client -> App: GET product card
+App -> Redis: GET version=1
+App --> Client: stale version=1
+@enduml
+

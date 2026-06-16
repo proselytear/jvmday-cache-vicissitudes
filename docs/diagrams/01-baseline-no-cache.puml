@@ -1,0 +1,16 @@
+@startuml
+title Baseline without cache
+actor Client
+participant "Spring MVC app" as App
+database "PostgreSQL" as DB
+
+Client -> App: GET /api/products/{id}/card
+App -> DB: select product + pg_sleep
+DB --> App: ProductCardDto
+App --> Client: 200
+note over DB
+Every read holds a Hikari connection.
+p95/p99 and DB QPS rise under load.
+end note
+@enduml
+

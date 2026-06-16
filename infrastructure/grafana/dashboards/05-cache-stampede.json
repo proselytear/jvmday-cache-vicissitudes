@@ -1,0 +1,38 @@
+{
+  "uid": "cache-stampede",
+  "title": "05 Cache Stampede",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Catalog loader invocations",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [{"expr": "sum(rate(cache_demo_cache_loader_invocations_total{cache_name=\"catalog-page\"}[1m]))"}],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Catalog loader duration and HTTP p99",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(cache_demo_catalog_loader_duration_seconds_bucket[2m])))", "legendFormat": "loader p95"},
+        {"expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/catalog/pages/{page}\"}[2m])))", "legendFormat": "http p99"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "DB pool pressure",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}"},
+        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}"}
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8}
+    }
+  ]
+}

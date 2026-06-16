@@ -1,0 +1,24 @@
+@startuml
+title Cache key security bug
+actor "user-a" as A
+actor "user-b" as B
+participant App
+database Redis
+database PostgreSQL
+
+A -> App: GET /accounts/{id}
+App -> PostgreSQL: check access user-a
+PostgreSQL --> App: allowed
+App -> Redis: SET account-view:{accountId}
+App --> A: AccountViewDto
+
+B -> App: GET /accounts/{id}
+App -> Redis: GET account-view:{accountId}
+Redis --> App: cached DTO
+note over App
+Authorization method body is skipped on cache hit
+in the unsafe design.
+end note
+App --> B: leaked AccountViewDto
+@enduml
+

@@ -1,0 +1,18 @@
+{
+  "uid": "cache-traces-logs",
+  "title": "11 Traces and Logs",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "logs",
+      "title": "JSON logs with trace ids",
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{job=\"cache-vicissitudes-lab\"} | json"}],
+      "gridPos": {"h": 12, "w": 24, "x": 0, "y": 0}
+    }
+  ]
+}

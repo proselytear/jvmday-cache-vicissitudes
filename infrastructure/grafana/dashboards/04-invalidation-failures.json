@@ -1,0 +1,28 @@
+{
+  "uid": "cache-invalidation-failures",
+  "title": "04 Invalidation Failures",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Eviction errors and lag",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum by (cache_name) (increase(cache_demo_cache_eviction_errors_total[5m]))", "legendFormat": "errors {{cache_name}}"},
+        {"expr": "sum by (cache_name) (rate(cache_demo_cache_invalidation_lag_seconds_sum[5m])) / sum by (cache_name) (rate(cache_demo_cache_invalidation_lag_seconds_count[5m]))", "legendFormat": "avg lag {{cache_name}}"}
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "logs",
+      "title": "cache_eviction_failed",
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{job=\"cache-vicissitudes-lab\", event=\"cache_eviction_failed\"}"}],
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 8}
+    }
+  ]
+}

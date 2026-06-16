@@ -1,0 +1,88 @@
+logging {
+  level  = "info"
+  format = "logfmt"
+}
+
+prometheus.scrape "spring_apps" {
+  targets = [
+    {"__address__" = "app:8080", "job" = "spring-app", "instance" = "app"},
+    {"__address__" = "app-a:8080", "job" = "spring-app", "instance" = "app-a"},
+    {"__address__" = "app-b:8080", "job" = "spring-app", "instance" = "app-b"},
+  ]
+  metrics_path = "/actuator/prometheus"
+  scrape_interval = "5s"
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.scrape "redis_exporter" {
+  targets = [{"__address__" = "redis-exporter:9121", "job" = "redis-exporter"}]
+  scrape_interval = "5s"
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.scrape "postgres_exporter" {
+  targets = [{"__address__" = "postgres-exporter:9187", "job" = "postgres-exporter"}]
+  scrape_interval = "5s"
+  forward_to = [prometheus.remote_write.mimir.receiver]
+}
+
+prometheus.remote_write "mimir" {
+  endpoint {
+    url = "http://mimir:9009/api/v1/push"
+  }
+}
+
+loki.source.file "cache_lab_logs" {
+  targets = [
+    {"__path__" = "/var/log/cache-lab/*.log", "job" = "cache-vicissitudes-lab"},
+  ]
+  forward_to = [loki.process.cache_lab.receiver]
+}
+
+loki.process "cache_lab" {
+  stage.json {
+    expressions = {
+      event = "event",
+      logger = "logger_name",
+      level = "level",
+      traceId = "traceId",
+      spanId = "spanId",
+    }
+  }
+  stage.labels {
+    values = {
+      event = "",
+      level = "",
+      logger = "",
+    }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+otelcol.receiver.otlp "default" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+    tls {
+      insecure = true
+    }
+  }
+}
+

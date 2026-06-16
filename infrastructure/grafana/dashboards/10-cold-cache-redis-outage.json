@@ -1,0 +1,42 @@
+{
+  "uid": "cache-cold-outage",
+  "title": "10 Cold Cache / Redis Outage",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Cold cache rebuilds and Redis fallback",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum(rate(cache_demo_cold_cache_rebuilds_total[1m]))", "legendFormat": "cold rebuilds/sec"},
+        {"expr": "sum(rate(cache_demo_redis_outage_fallback_total[1m]))", "legendFormat": "redis fallback/sec"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Redis availability signals",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "redis_up", "legendFormat": "redis exporter up"},
+        {"expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "redis ops/sec"},
+        {"expr": "redis_connected_clients", "legendFormat": "redis clients"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "DB collapse indicators",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari pending"},
+        {"expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[2m])))", "legendFormat": "http p99"}
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8}
+    }
+  ]
+}

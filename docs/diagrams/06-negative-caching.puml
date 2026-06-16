@@ -1,0 +1,22 @@
+@startuml
+title Negative caching false 404
+actor Client
+participant App
+database Redis
+database PostgreSQL
+
+Client -> App: GET /products/by-sku/new
+App -> PostgreSQL: find sku
+PostgreSQL --> App: empty
+App -> Redis: SET product-by-sku:new = NOT_FOUND
+App --> Client: 404
+
+Client -> App: POST /products sku=new
+App -> PostgreSQL: insert product
+PostgreSQL --> App: ok
+
+Client -> App: GET /products/by-sku/new
+App -> Redis: NOT_FOUND
+App --> Client: false 404
+@enduml
+

@@ -1,0 +1,19 @@
+@startuml
+title Cache stampede on hot key
+actor "many clients" as Clients
+participant App
+database Redis
+database PostgreSQL
+
+Clients -> App: GET /catalog/pages/1
+App -> Redis: GET catalog-page:1
+Redis --> App: expired/miss
+par many loaders
+  App -> PostgreSQL: expensive catalog load
+  App -> PostgreSQL: expensive catalog load
+  App -> PostgreSQL: expensive catalog load
+end
+PostgreSQL --> App: overloaded
+App --> Clients: high p99
+@enduml
+

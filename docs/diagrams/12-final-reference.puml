@@ -1,0 +1,21 @@
+@startuml
+title Final reference cache design
+rectangle "Application" {
+  component "Authorization before unsafe cache" as Auth
+  component "Versioned cache prefix" as Prefix
+  component "Per-cache TTL + jitter" as TTL
+  component "Single-flight loaders" as SF
+  component "Correctness metrics" as Metrics
+  component "Structured logs + traces" as Logs
+}
+database Redis
+database PostgreSQL
+cloud "Grafana stack" as Obs
+
+Auth --> Redis
+Prefix --> Redis
+TTL --> Redis
+SF --> PostgreSQL
+Metrics --> Obs
+Logs --> Obs
+@enduml

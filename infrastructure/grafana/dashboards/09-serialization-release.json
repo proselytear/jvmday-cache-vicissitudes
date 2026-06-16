@@ -1,0 +1,28 @@
+{
+  "uid": "cache-serialization-release",
+  "title": "09 Serialization / Release",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Deserialization errors and DB fallback",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum(increase(cache_demo_deserialization_errors_total[5m]))", "legendFormat": "deserialization errors"},
+        {"expr": "sum(increase(cache_demo_db_fallback_total[5m]))", "legendFormat": "db fallback"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "type": "logs",
+      "title": "cache_deserialization_failed",
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{job=\"cache-vicissitudes-lab\", event=\"cache_deserialization_failed\"}"}],
+      "gridPos": {"h": 10, "w": 12, "x": 12, "y": 0}
+    }
+  ]
+}

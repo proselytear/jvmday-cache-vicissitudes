@@ -1,0 +1,18 @@
+@startuml
+title Cache-aside invalidation failure
+actor Client
+participant App
+database PostgreSQL
+database Redis
+
+Client -> App: PATCH product
+App -> PostgreSQL: commit version=2
+PostgreSQL --> App: committed
+App -> Redis: DEL product-card:{id}
+Redis --> App: timeout/error
+App --> Client: 200
+Client -> App: GET product card
+App -> Redis: cached version=1
+App --> Client: stale response
+@enduml
+

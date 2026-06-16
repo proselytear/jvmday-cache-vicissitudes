@@ -1,0 +1,187 @@
+services:
+  app-a:
+    build: .
+    image: cache-vicissitudes-lab:local
+    env_file:
+      - .env.example
+    environment:
+      INSTANCE_ID: app-a
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cachelab
+      REDIS_HOST: redis
+      OTLP_ENDPOINT: http://alloy:4318/v1/traces
+      LOG_FILE: /var/log/cache-lab/app-a.log
+      DEMO_SCENARIO: 11-local-cache-caffeine-bug
+    ports:
+      - "8081:8080"
+    volumes:
+      - app-logs:/var/log/cache-lab
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - cache-lab
+
+  app-b:
+    build: .
+    image: cache-vicissitudes-lab:local
+    env_file:
+      - .env.example
+    environment:
+      INSTANCE_ID: app-b
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cachelab
+      REDIS_HOST: redis
+      OTLP_ENDPOINT: http://alloy:4318/v1/traces
+      LOG_FILE: /var/log/cache-lab/app-b.log
+      DEMO_SCENARIO: 11-local-cache-caffeine-bug
+    ports:
+      - "8082:8080"
+    volumes:
+      - app-logs:/var/log/cache-lab
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - cache-lab
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: cachelab
+      POSTGRES_USER: cachelab
+      POSTGRES_PASSWORD: cachelab
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cachelab -d cachelab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - cache-lab
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - cache-lab
+
+  alloy:
+    image: grafana/alloy:v1.9.1
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --server.http.listen-addr=0.0.0.0:12345
+    ports:
+      - "12345:12345"
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - app-logs:/var/log/cache-lab:ro
+    depends_on:
+      - mimir
+      - loki
+      - tempo
+      - redis-exporter
+      - postgres-exporter
+    networks:
+      - cache-lab
+
+  mimir:
+    image: grafana/mimir:2.16.0
+    command: ["-config.file=/etc/mimir/mimir.yml"]
+    ports:
+      - "9009:9009"
+    volumes:
+      - ./infrastructure/mimir/mimir.yml:/etc/mimir/mimir.yml:ro
+      - mimir-data:/data/mimir
+    networks:
+      - cache-lab
+
+  loki:
+    image: grafana/loki:3.5.0
+    command: ["-config.file=/etc/loki/loki.yml"]
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./infrastructure/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    networks:
+      - cache-lab
+
+  tempo:
+    image: grafana/tempo:2.8.1
+    command: ["-config.file=/etc/tempo/tempo.yml"]
+    ports:
+      - "3200:3200"
+    volumes:
+      - ./infrastructure/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
+      - tempo-data:/tmp/tempo
+    networks:
+      - cache-lab
+
+  grafana:
+    image: grafana/grafana:12.0.2
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - cache-lab
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME: postgresql://cachelab:cachelab@postgres:5432/cachelab?sslmode=disable
+    ports:
+      - "9187:9187"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - cache-lab
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.70.0
+    environment:
+      REDIS_ADDR: redis://redis:6379
+    ports:
+      - "9121:9121"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - cache-lab
+
+networks:
+  cache-lab:
+    name: cache-vicissitudes-lab
+
+volumes:
+  postgres-data:
+  app-logs:
+  mimir-data:
+  loki-data:
+  tempo-data:
+  grafana-data:
+

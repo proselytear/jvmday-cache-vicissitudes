@@ -1,0 +1,21 @@
+@startuml
+title Redis cache creates a second data model
+actor Client
+participant "Spring MVC app" as App
+database "PostgreSQL" as DB
+database "Redis" as Redis
+
+Client -> App: GET product card
+App -> Redis: GET product-card:{id}
+Redis --> App: miss
+App -> DB: load product
+DB --> App: version=1
+App -> Redis: SET ProductCardCacheDto(version=1)
+App --> Client: ProductCardDto
+
+note over Redis
+The cache is now another copy of data.
+Freshness needs engineering.
+end note
+@enduml
+

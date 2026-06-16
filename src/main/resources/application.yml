@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: cache-vicissitudes-lab
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/cachelab}
+    username: ${SPRING_DATASOURCE_USERNAME:cachelab}
+    password: ${SPRING_DATASOURCE_PASSWORD:cachelab}
+    hikari:
+      maximum-pool-size: ${HIKARI_MAX_POOL_SIZE:10}
+      minimum-idle: ${HIKARI_MIN_IDLE:2}
+      connection-timeout: 1000
+      pool-name: cache-lab-hikari
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 500ms
+  flyway:
+    enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+  cache:
+    type: redis
+  threads:
+    virtual:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: cache-vicissitudes-lab
+      instance: ${INSTANCE_ID:app}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  tracing:
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  file:
+    name: ${LOG_FILE:/tmp/cache-lab/app.log}
+  level:
+    root: INFO
+    com.proselyte.cachelab: INFO
+
+server:
+  port: ${SERVER_PORT:8080}
+
+cache-lab:
+  instance-id: ${INSTANCE_ID:app}
+  demo:
+    default-scenario: ${DEMO_SCENARIO:final-reference}
+    product-card-db-delay-ms: ${PRODUCT_CARD_DB_DELAY_MS:80}
+    catalog-page-db-delay-ms: ${CATALOG_PAGE_DB_DELAY_MS:300}
+    account-db-delay-ms: ${ACCOUNT_DB_DELAY_MS:50}
+    enable-db-delay: ${ENABLE_DB_DELAY:true}
+  cache:
+    prefix-version: ${CACHE_PREFIX_VERSION:v3}
+    product-card-ttl: 10m
+    catalog-page-ttl: 30s
+    product-by-sku-ttl: 15s
+    account-view-ttl: 60s
+    ttl-jitter-percent: 15

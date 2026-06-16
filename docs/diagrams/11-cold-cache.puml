@@ -1,0 +1,22 @@
+@startuml
+title Cold cache / Redis clear
+actor Clients
+participant App
+database Redis
+database PostgreSQL
+
+Clients -> App: steady read traffic
+App -> Redis: warm hits
+note over PostgreSQL
+DB load looks low.
+end note
+
+Redis -> Redis: FLUSH / restart
+Clients -> App: same read traffic
+App -> Redis: misses
+App -> PostgreSQL: all reads rebuild cache
+note over PostgreSQL
+Hikari pending and p99 spike.
+end note
+@enduml
+
