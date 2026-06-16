@@ -151,11 +151,10 @@ demo-14:
 	scripts/demo.sh 14-redis-outage load/k6/14-redis-outage.js "10 Cold Cache / Redis Outage"
 
 demo-15:
-	scripts/demo.sh 15-final-reference load/k6/final-reference-smoke.js "01 Cache Lab Overview"
+	scripts/demo.sh 15-final-reference load/k6/final-reference-smoke.js "11 Final Reference"
 
 print-links:
 	scripts/print-links.sh
 
 smoke:
 	scripts/smoke-test.sh
-

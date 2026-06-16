@@ -1,0 +1,61 @@
+{
+  "uid": "cache-final-reference",
+  "title": "11 Final Reference",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "tags": ["cache-lab", "final-reference"],
+  "time": {"from": "now-30m", "to": "now"},
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "HTTP latency and traffic",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum by (uri) (rate(http_server_requests_seconds_count{application=\"cache-vicissitudes-lab\"}[1m]))", "legendFormat": "rps {{uri}}"},
+        {"expr": "histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{application=\"cache-vicissitudes-lab\"}[2m])))", "legendFormat": "p95 {{uri}}"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Cache loaders and cold rebuilds",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum by (cache_name) (rate(cache_demo_cache_loader_invocations_total[1m]))", "legendFormat": "loader {{cache_name}}"},
+        {"expr": "sum by (cache_name) (rate(cache_demo_cold_cache_rebuilds_total[1m]))", "legendFormat": "rebuild {{cache_name}}"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Correctness guardrails",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum(rate(cache_demo_stale_reads_total[1m]))", "legendFormat": "stale reads/sec"},
+        {"expr": "sum(rate(cache_demo_auth_mismatch_total[1m]))", "legendFormat": "auth mismatches/sec"},
+        {"expr": "sum(rate(cache_demo_deserialization_errors_total[1m]))", "legendFormat": "deserialization errors/sec"},
+        {"expr": "sum(rate(cache_demo_cache_eviction_errors_total[1m]))", "legendFormat": "eviction errors/sec"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Blast radius signals",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari active {{instance}}"},
+        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari pending {{instance}}"},
+        {"expr": "sum(rate(cache_demo_redis_outage_fallback_total[1m]))", "legendFormat": "redis fallback/sec"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+    },
+    {
+      "type": "logs",
+      "title": "Reference implementation logs",
+      "datasource": {"type": "loki", "uid": "loki"},
+      "targets": [{"expr": "{job=\"cache-vicissitudes-lab\"} | json"}],
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 16}
+    }
+  ]
+}

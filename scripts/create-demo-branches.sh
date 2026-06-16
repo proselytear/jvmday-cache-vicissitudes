@@ -89,8 +89,7 @@ create_branch "demo/11-local-cache-caffeine-bug" "11-local-cache-caffeine-bug" "
 create_branch "demo/12-serialization-release-bug" "12-serialization-release-bug" "load/k6/12-serialization-release-bug.js" "09 Serialization / Release" "Act 9: release compatibility" "Legacy cache payload triggers deserialization fallback and DB load."
 create_branch "demo/13-cold-cache-db-collapse" "13-cold-cache-db-collapse" "load/k6/13-cold-cache-db-collapse.js" "10 Cold Cache / Redis Outage" "Act 10: cold cache" "Redis clear pushes read traffic back to PostgreSQL."
 create_branch "demo/14-redis-outage" "14-redis-outage" "load/k6/14-redis-outage.js" "10 Cold Cache / Redis Outage" "Act 10: Redis outage" "Fail-open degrades latency; fail-closed returns 503."
-create_branch "demo/15-final-reference" "15-final-reference" "load/k6/final-reference-smoke.js" "01 Cache Lab Overview" "Final: reference implementation" "Safe defaults combine explicit TTLs, metrics, fallback, versioned prefixes, and tests."
+create_branch "demo/15-final-reference" "15-final-reference" "load/k6/final-reference-smoke.js" "11 Final Reference" "Final: reference implementation" "Safe defaults combine explicit TTLs, metrics, fallback, versioned prefixes, and tests."
 
 git switch main >/dev/null
 printf "Demo branches are ready.\n"
-

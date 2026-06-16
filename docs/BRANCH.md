@@ -22,7 +22,7 @@ Makefile:
 - `make smoke`
 
 Grafana:
-- `01 Cache Lab Overview`
+- `11 Final Reference`
 
 Metrics to watch:
 - `http_server_requests_seconds_bucket`
@@ -35,4 +35,3 @@ The app starts in the safe final-reference mode with explicit TTLs, versioned pr
 
 Audience takeaway:
 The final cache design is not just "add Redis"; it is a collection of freshness, safety, fallback, and observability decisions.
-

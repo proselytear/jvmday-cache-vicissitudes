@@ -17,5 +17,4 @@
 | Serialization compatibility | `demo/12-serialization-release-bug` | `12-serialization-release-bug.js` | `09 Serialization / Release` | `cache_demo_deserialization_errors_total`, `cache_demo_db_fallback_total` |
 | Cold cache DB collapse | `demo/13-cold-cache-db-collapse` | `13-cold-cache-db-collapse.js` | `10 Cold Cache / Redis Outage` | `cache_demo_cold_cache_rebuilds_total`, Hikari pending, HTTP p99 |
 | Redis outage | `demo/14-redis-outage` | `14-redis-outage.js` | `10 Cold Cache / Redis Outage` | `cache_demo_redis_outage_fallback_total`, 503 rate |
-| Reference implementation | `demo/15-final-reference` | `final-reference-smoke.js` | `01 Cache Lab Overview` | all core health, HTTP, cache, Redis, DB metrics |
-
+| Reference implementation | `demo/15-final-reference` | `final-reference-smoke.js` | `11 Final Reference` | all core health, HTTP, cache, Redis, DB, correctness, and log signals |

@@ -19,5 +19,4 @@ Each demo branch is created from `main` by `scripts/create-demo-branches.sh`. Th
 | `demo/12-serialization-release-bug` | `12-serialization-release-bug` | `load/k6/12-serialization-release-bug.js` | `09 Serialization / Release` |
 | `demo/13-cold-cache-db-collapse` | `13-cold-cache-db-collapse` | `load/k6/13-cold-cache-db-collapse.js` | `10 Cold Cache / Redis Outage` |
 | `demo/14-redis-outage` | `14-redis-outage` | `load/k6/14-redis-outage.js` | `10 Cold Cache / Redis Outage` |
-| `demo/15-final-reference` | `15-final-reference` | `load/k6/final-reference-smoke.js` | `01 Cache Lab Overview` |
-
+| `demo/15-final-reference` | `15-final-reference` | `load/k6/final-reference-smoke.js` | `11 Final Reference` |

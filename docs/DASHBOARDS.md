@@ -14,5 +14,5 @@ All dashboard files live under `infrastructure/grafana/dashboards` and are provi
 | `08 Local Cache + Redis` | Two-pod local cache divergence | `cache_demo_local_cache_stale_reads_total`, RPS by instance | 11 |
 | `09 Serialization / Release` | Legacy cache payload fallback | `cache_demo_deserialization_errors_total`, `cache_demo_db_fallback_total` | 12 |
 | `10 Cold Cache / Redis Outage` | DB collapse and outage modes | `cache_demo_cold_cache_rebuilds_total`, `cache_demo_redis_outage_fallback_total`, Redis exporter | 13, 14 |
+| `11 Final Reference` | Production-shaped cache guardrails | HTTP latency, loader count, correctness counters, Hikari pending, Loki JSON logs | 15 |
 | `11 Traces and Logs` | Trace/log correlation | Loki JSON logs with trace ids | all |
-
