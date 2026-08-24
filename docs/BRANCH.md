@@ -1,31 +1,37 @@
-# main
+# demo/15-final-reference
 
-`main` содержит итоговый код, инфраструктуру, k6-сценарии, дашборды и документацию.
+Акт 8: итоговая реализация
 
-Сценарий по умолчанию: `final-reference`.
+Проблема: Явные TTL, наблюдаемость, ограниченная резервная загрузка, версии префиксов и тесты образуют проверяемую итоговую конфигурацию лаборатории.
 
-Основные команды:
-
-```sh
-make verify
-make talk-up
-make smoke
-make demo-performance
-make demo-db-degradation
-make demo-metrics
-```
+Сценарий по умолчанию: `15-final-reference`
 
 Основные HTTP-точки:
-
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `GET /api/catalog/pages/{page}`
 - `GET /api/accounts/{accountId}`
-- `POST /api/admin/demo/scenario/{scenario}`
+- `POST /api/admin/demo/scenario/15-final-reference`
 
-Итоговые дашборды:
+k6:
+- `load/k6/final-reference-smoke.js`
 
-- `11 Метрики и отказные тесты`
-- `13 Скрытая деградация БД`
+Команды Makefile:
+- `make talk-up`
+- `make demo-15`
 
-Ключевой тезис: для каждой области кэша отдельно определяются свежесть, ключ, инвалидация, поведение при отказе, совместимость релизов и наблюдаемость.
+Grafana:
+- 11 Итоговый дашборд
+
+Метрики для проверки:
+- `http_server_requests_seconds_bucket`
+- `hikaricp_connections_active`
+- `hikaricp_connections_pending`
+- `cache_demo_cache_loader_invocations_total`
+- счетчики конкретного сценария из `docs/METRICS.md`
+
+Проверка:
+Запустите `make demo-15` и проверьте утверждения k6 вместе с указанным дашбордом Grafana.
+
+Тезис доклада:
+Явные TTL, наблюдаемость, ограниченная резервная загрузка, версии префиксов и тесты образуют проверяемую итоговую конфигурацию лаборатории.
