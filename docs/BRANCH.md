@@ -1,31 +1,37 @@
-# main
+# demo/07-cache-key-security-bug
 
-`main` содержит итоговый код, инфраструктуру, k6-сценарии, дашборды и документацию.
+Акт 3: обход авторизации
 
-Сценарий по умолчанию: `final-reference`.
+Проблема: Ключ не учитывает контекст доступа, поэтому другой пользователь получает ранее сохраненный DTO.
 
-Основные команды:
-
-```sh
-make verify
-make talk-up
-make smoke
-make demo-performance
-make demo-db-degradation
-make demo-metrics
-```
+Сценарий по умолчанию: `07-cache-key-security-bug`
 
 Основные HTTP-точки:
-
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `GET /api/catalog/pages/{page}`
 - `GET /api/accounts/{accountId}`
-- `POST /api/admin/demo/scenario/{scenario}`
+- `POST /api/admin/demo/scenario/07-cache-key-security-bug`
 
-Итоговые дашборды:
+k6:
+- `load/k6/07-cache-key-security-bug.js`
 
-- `11 Метрики и отказные тесты`
-- `13 Скрытая деградация БД`
+Команды Makefile:
+- `make talk-up`
+- `make demo-07`
 
-Ключевой тезис: для каждой области кэша отдельно определяются свежесть, ключ, инвалидация, поведение при отказе, совместимость релизов и наблюдаемость.
+Grafana:
+- 07 Безопасность ключа кэша
+
+Метрики для проверки:
+- `http_server_requests_seconds_bucket`
+- `hikaricp_connections_active`
+- `hikaricp_connections_pending`
+- `cache_demo_cache_loader_invocations_total`
+- счетчики конкретного сценария из `docs/METRICS.md`
+
+Проверка:
+Запустите `make demo-07` и проверьте утверждения k6 вместе с указанным дашбордом Grafana.
+
+Тезис доклада:
+Ключ не учитывает контекст доступа, поэтому другой пользователь получает ранее сохраненный DTO.
