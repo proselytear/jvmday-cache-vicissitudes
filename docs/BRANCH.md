@@ -1,31 +1,37 @@
-# main
+# demo/11-local-cache-caffeine-bug
 
-`main` содержит итоговый код, инфраструктуру, k6-сценарии, дашборды и документацию.
+Акт 6: расхождение локальных кэшей
 
-Сценарий по умолчанию: `final-reference`.
+Проблема: Локальный кэш Caffeine в app-a остается устаревшим после инвалидации Redis через app-b.
 
-Основные команды:
-
-```sh
-make verify
-make talk-up
-make smoke
-make demo-performance
-make demo-db-degradation
-make demo-metrics
-```
+Сценарий по умолчанию: `11-local-cache-caffeine-bug`
 
 Основные HTTP-точки:
-
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `GET /api/catalog/pages/{page}`
 - `GET /api/accounts/{accountId}`
-- `POST /api/admin/demo/scenario/{scenario}`
+- `POST /api/admin/demo/scenario/11-local-cache-caffeine-bug`
 
-Итоговые дашборды:
+k6:
+- `load/k6/11-local-cache-two-pods.js`
 
-- `11 Метрики и отказные тесты`
-- `13 Скрытая деградация БД`
+Команды Makefile:
+- `make talk-up`
+- `make demo-11`
 
-Ключевой тезис: для каждой области кэша отдельно определяются свежесть, ключ, инвалидация, поведение при отказе, совместимость релизов и наблюдаемость.
+Grafana:
+- 08 Локальный кэш и Redis
+
+Метрики для проверки:
+- `http_server_requests_seconds_bucket`
+- `hikaricp_connections_active`
+- `hikaricp_connections_pending`
+- `cache_demo_cache_loader_invocations_total`
+- счетчики конкретного сценария из `docs/METRICS.md`
+
+Проверка:
+Запустите `make demo-11` и проверьте утверждения k6 вместе с указанным дашбордом Grafana.
+
+Тезис доклада:
+Локальный кэш Caffeine в app-a остается устаревшим после инвалидации Redis через app-b.
