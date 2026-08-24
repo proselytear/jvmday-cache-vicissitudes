@@ -1,51 +1,46 @@
-# Incident Playbook
+# Действия при сбоях
 
-## Stale data
+## Устаревшие данные
 
-Symptoms:
-- `cache_demo_stale_reads_total` increases.
-- Loki shows `cache_stale_read_detected`.
-- `/api/admin/demo/check-stale/{productId}` returns `stale=true`.
+Признаки:
 
-Actions:
-- Confirm update path evicts all relevant cache names.
-- Check whether another writer exists outside this service.
-- Decide whether TTL is a fallback safety net or a correctness mechanism.
+- растет `cache_demo_stale_reads_total`;
+- в Loki есть событие `cache_stale_read_detected`;
+- проверка `/api/admin/demo/check-stale/{productId}` возвращает `stale=true`.
 
-## Negative caching
+Действия:
 
-Symptoms:
-- `cache_demo_negative_cache_hits_total` increases.
-- `cache_demo_not_found_after_create_total` increases.
-- Product exists in PostgreSQL but `/by-sku/{sku}` returns 404.
+- проверить все пути записи и области, которые они должны очищать;
+- проверить внешние процессы, которые записывают те же данные;
+- проверить транзакционный журнал инвалидации и повторные попытки;
+- сопоставить фактический возраст данных с бизнес-пределом свежести.
 
-Actions:
-- Use shorter TTL for negative entries.
-- Evict negative entries on create.
-- Decide whether the endpoint can tolerate stale "not found".
+## Ложный 404
 
-## Cache stampede
+Признаки: растут `cache_demo_negative_cache_hits_total` и `cache_demo_not_found_after_create_total`, а товар уже существует в PostgreSQL.
 
-Symptoms:
-- `cache_demo_cache_loader_invocations_total{cache_name="catalog-page"}` spikes.
-- Hikari pending rises.
-- HTTP p99 rises around TTL expiry.
+Действия: сократить TTL отрицательного результата, удалить маркер после создания товара и проверить допустимость устаревшего `NOT_FOUND` для этого API.
 
-Actions:
-- Add single-flight/request coalescing.
-- Add TTL jitter.
-- Limit loader concurrency.
-- Consider stale-while-refresh for hot keys.
+## Лавина запросов
 
-## Redis outage
+Признаки: резко растут `cache_demo_cache_loader_invocations_total`, Hikari pending и HTTP p99 рядом с истечением TTL.
 
-Symptoms:
-- Redis exporter reports failures or no samples.
-- `cache_demo_redis_outage_fallback_total` increases.
-- Fail-closed path returns 503.
+Действия: включить single-flight на ключе, добавить разброс TTL, ограничить параллелизм и частоту загрузчика, затем проверить поведение при отказе ограничителя.
 
-Actions:
-- Choose fail-open only for data where stale/missing cache is acceptable.
-- Choose fail-closed for correctness/security-sensitive data.
-- Rate-limit DB fallback during outage.
+## Отказ Redis
 
+Признаки: пропадают данные экспортера Redis, растут ошибки операций кэша и `cache_demo_redis_outage_fallback_total`, режим `fail-closed` возвращает 503.
+
+Действия: разрешать `fail-open` только для подходящих данных, ограничить поток в БД и не допускать повторного ожидания тайм-аута Redis на каждом запросе.
+
+## Скрытая деградация БД
+
+Признаки: пользовательская p95/p99 остается низкой, но растет `cache_demo_db_probe_duration_seconds`. После очистки увеличиваются загрузчики, Hikari pending и 5xx.
+
+Действия:
+
+- считать БД деградировавшей до падения доли попаданий;
+- остановить массовые очистки и релизные шаги, создающие холодный кэш;
+- сократить допустимый поток промахов по областям;
+- прогревать ключи только после подтверждения свободной емкости БД;
+- воспроизвести цепочку через `make demo-db-degradation`.

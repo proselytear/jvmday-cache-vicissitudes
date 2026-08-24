@@ -11,18 +11,21 @@ prometheus.scrape "spring_apps" {
   ]
   metrics_path = "/actuator/prometheus"
   scrape_interval = "5s"
+  scrape_timeout = "4s"
   forward_to = [prometheus.remote_write.mimir.receiver]
 }
 
 prometheus.scrape "redis_exporter" {
   targets = [{"__address__" = "redis-exporter:9121", "job" = "redis-exporter"}]
   scrape_interval = "5s"
+  scrape_timeout = "4s"
   forward_to = [prometheus.remote_write.mimir.receiver]
 }
 
 prometheus.scrape "postgres_exporter" {
   targets = [{"__address__" = "postgres-exporter:9187", "job" = "postgres-exporter"}]
   scrape_interval = "5s"
+  scrape_timeout = "4s"
   forward_to = [prometheus.remote_write.mimir.receiver]
 }
 
@@ -32,10 +35,15 @@ prometheus.remote_write "mimir" {
   }
 }
 
-loki.source.file "cache_lab_logs" {
-  targets = [
+local.file_match "cache_lab_logs" {
+  path_targets = [
     {"__path__" = "/var/log/cache-lab/*.log", "job" = "cache-vicissitudes-lab"},
   ]
+  sync_period = "5s"
+}
+
+loki.source.file "cache_lab_logs" {
+  targets = local.file_match.cache_lab_logs.targets
   forward_to = [loki.process.cache_lab.receiver]
 }
 
@@ -85,4 +93,3 @@ otelcol.exporter.otlp "tempo" {
     }
   }
 }
-

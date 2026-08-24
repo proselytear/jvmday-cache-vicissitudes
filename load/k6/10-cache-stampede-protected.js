@@ -9,6 +9,7 @@ export const options = {
   },
   thresholds: {
     http_req_failed: ['rate<0.03'],
+    checks: ['rate==1'],
   },
 };
 
@@ -16,12 +17,11 @@ export function setup() {
   reset();
   scenario('10-cache-stampede-protected');
   clearCache();
-  ok(get('/api/catalog/pages/1'), 'prime catalog page');
-  waitForTtl(Number(__ENV.STAMPEDE_WAIT_SECONDS || 32));
+  ok(get('/api/catalog/pages/1'), 'прогрев страницы каталога');
+  waitForTtl(Number(__ENV.STAMPEDE_WAIT_SECONDS || 36));
 }
 
 export default function () {
   ok(get('/api/catalog/pages/1'));
   sleep(0.01);
 }
-

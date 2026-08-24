@@ -1,30 +1,58 @@
-import { sleep } from 'k6';
 import { get, PRODUCT_ID } from './lib/http.js';
 import { ok, status } from './lib/checks.js';
 import { reset, scenario, redisMode } from './lib/scenario.js';
 
 export const options = {
   scenarios: {
-    fail_open: { executor: 'constant-vus', vus: 20, duration: '30s', exec: 'failOpen' },
-    fail_closed: { executor: 'constant-vus', vus: 10, duration: '20s', startTime: '35s', exec: 'failClosed' },
+    fail_open: {
+      executor: 'constant-arrival-rate',
+      rate: Number(__ENV.OUTAGE_FAIL_OPEN_RPS || 15),
+      timeUnit: '1s',
+      duration: __ENV.OUTAGE_FAIL_OPEN_DURATION || '30s',
+      preAllocatedVUs: 10,
+      maxVUs: 30,
+      exec: 'failOpen',
+    },
+    enable_fail_closed: {
+      executor: 'shared-iterations',
+      vus: 1,
+      iterations: 1,
+      startTime: __ENV.OUTAGE_FAIL_CLOSED_SWITCH_AT || '33s',
+      exec: 'enableFailClosed',
+    },
+    fail_closed: {
+      executor: 'constant-arrival-rate',
+      rate: Number(__ENV.OUTAGE_FAIL_CLOSED_RPS || 10),
+      timeUnit: '1s',
+      duration: __ENV.OUTAGE_FAIL_CLOSED_DURATION || '20s',
+      startTime: __ENV.OUTAGE_FAIL_CLOSED_START || '35s',
+      preAllocatedVUs: 5,
+      maxVUs: 20,
+      exec: 'failClosed',
+    },
   },
-  thresholds: { http_req_failed: ['rate<0.60'] },
+  thresholds: {
+    'http_req_failed{scenario:fail_open}': ['rate<0.05'],
+    checks: ['rate==1'],
+  },
 };
 
 export function setup() {
-  reset();
-  scenario('14-redis-outage');
+  if ((__ENV.SKIP_OUTAGE_SETUP || 'false') !== 'true') {
+    reset();
+    scenario('14-redis-outage');
+  }
   redisMode('fail-open');
 }
 
 export function failOpen() {
-  ok(get(`/api/products/${PRODUCT_ID}/card`), 'fail-open returns DB fallback');
-  sleep(0.1);
+  ok(get(`/api/products/${PRODUCT_ID}/card`), 'fail-open возвращает данные из БД');
+}
+
+export function enableFailClosed() {
+  redisMode('fail-closed');
 }
 
 export function failClosed() {
-  redisMode('fail-closed');
-  status(get(`/api/products/${PRODUCT_ID}/card`), 503, 'fail-closed returns 503');
-  sleep(0.2);
+  status(get(`/api/products/${PRODUCT_ID}/card`), 503, 'fail-closed возвращает 503');
 }
-

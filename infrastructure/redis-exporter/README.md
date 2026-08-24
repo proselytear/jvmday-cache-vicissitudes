@@ -1,10 +1,9 @@
 # redis_exporter
 
-The compose stack uses `oliver006/redis_exporter:v1.70.0` with:
+Compose запускает `oliver006/redis_exporter:v1.70.0` с адресом Redis внутри сети контейнеров:
 
 ```text
 REDIS_ADDR=redis://redis:6379
 ```
 
-Alloy scrapes `redis-exporter:9121`.
-
+Alloy опрашивает `redis-exporter:9121`.

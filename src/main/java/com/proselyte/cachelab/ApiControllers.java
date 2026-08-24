@@ -1,6 +1,10 @@
 package com.proselyte.cachelab;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -11,6 +15,7 @@ import org.springframework.boot.SpringBootVersion;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,12 +41,12 @@ class ProductController {
     }
 
     @PatchMapping("/{productId}")
-    Dtos.ProductDto patch(@PathVariable UUID productId, @RequestBody Dtos.UpdateProductRequest request) {
+    Dtos.ProductDto patch(@PathVariable UUID productId, @Valid @RequestBody Dtos.UpdateProductRequest request) {
         return products.updateProduct(productId, request);
     }
 
     @PostMapping
-    Dtos.ProductDto create(@RequestBody Dtos.CreateProductRequest request) {
+    Dtos.ProductDto create(@Valid @RequestBody Dtos.CreateProductRequest request) {
         return products.createProduct(request);
     }
 
@@ -53,21 +58,39 @@ class ProductController {
 
 @RestController
 @RequestMapping("/api/catalog")
+@Validated
 class CatalogController {
     private final CatalogService catalog;
+    private final StampedeExperimentService stampedeExperiments;
 
-    CatalogController(CatalogService catalog) {
+    CatalogController(CatalogService catalog, StampedeExperimentService stampedeExperiments) {
         this.catalog = catalog;
+        this.stampedeExperiments = stampedeExperiments;
     }
 
     @GetMapping("/pages/{page}")
-    Dtos.CatalogPageDto page(@PathVariable int page) {
+    Dtos.CatalogPageDto page(@PathVariable @Min(1) @Max(1000) int page) {
         return catalog.getCatalogPage(page);
+    }
+
+    @GetMapping("/experiments/{mode}/pages/{page}")
+    Dtos.CatalogPageDto experiment(
+            @PathVariable String mode,
+            @PathVariable @Min(1) @Max(1000) int page
+    ) {
+        return switch (mode) {
+            case "non-locking-sync-false" -> stampedeExperiments.nonLockingSyncFalse(page);
+            case "non-locking-sync-true" -> stampedeExperiments.nonLockingSyncTrue(page);
+            case "locking-sync-true" -> stampedeExperiments.lockingSyncTrue(page);
+            case "per-key-guard" -> stampedeExperiments.customPerKeyGuard(page);
+            default -> throw new IllegalArgumentException("Unknown stampede experiment mode: " + mode);
+        };
     }
 }
 
 @RestController
 @RequestMapping("/api/accounts")
+@Validated
 class AccountController {
     private final AccountService accounts;
 
@@ -78,9 +101,9 @@ class AccountController {
     @GetMapping("/{accountId}")
     Dtos.AccountViewDto account(
             @PathVariable UUID accountId,
-            @RequestHeader("X-User-Id") String userId,
-            @RequestHeader("X-Tenant-Id") String tenantId,
-            @RequestHeader("X-Role") String role
+            @RequestHeader("X-User-Id") @NotBlank @Size(max = 64) String userId,
+            @RequestHeader("X-Tenant-Id") @NotBlank @Size(max = 64) String tenantId,
+            @RequestHeader("X-Role") @NotBlank @Size(max = 64) String role
     ) {
         return accounts.getAccount(userId, tenantId, role, accountId);
     }
@@ -100,24 +123,40 @@ class AccountController {
 
 @RestController
 @RequestMapping("/api/admin")
+@Validated
 class AdminController {
     private final DemoStateService state;
     private final CacheSupport cache;
     private final ProductService products;
+    private final ProductCardCacheService productCards;
+    private final CacheAsideRaceDemoService cacheRace;
+    private final CacheInvalidationOutboxService invalidationOutbox;
+    private final CacheRepairQueue repairs;
     private final DemoSeedService seed;
+    private final DatabaseProbeService databaseProbe;
     private final CacheLabProperties properties;
 
     AdminController(
             DemoStateService state,
             CacheSupport cache,
             ProductService products,
+            ProductCardCacheService productCards,
+            CacheAsideRaceDemoService cacheRace,
+            CacheInvalidationOutboxService invalidationOutbox,
+            CacheRepairQueue repairs,
             DemoSeedService seed,
+            DatabaseProbeService databaseProbe,
             CacheLabProperties properties
     ) {
         this.state = state;
         this.cache = cache;
         this.products = products;
+        this.productCards = productCards;
+        this.cacheRace = cacheRace;
+        this.invalidationOutbox = invalidationOutbox;
+        this.repairs = repairs;
         this.seed = seed;
+        this.databaseProbe = databaseProbe;
         this.properties = properties;
     }
 
@@ -125,6 +164,8 @@ class AdminController {
     Dtos.DemoStateDto reset() {
         state.reset();
         products.clearLocalCache();
+        repairs.clear();
+        invalidationOutbox.clear();
         seed.resetData();
         cache.clearLabKeys();
         return state.snapshot();
@@ -143,14 +184,29 @@ class AdminController {
     }
 
     @PostMapping("/demo/db-delay")
-    Dtos.DemoStateDto dbDelay(@RequestParam String scenario, @RequestParam long ms) {
+    Dtos.DemoStateDto dbDelay(
+            @RequestParam String scenario,
+            @RequestParam @Min(0) @Max(10_000) long ms
+    ) {
         state.setDelay(scenario, ms);
         return state.snapshot();
+    }
+
+    @GetMapping("/demo/db-probe")
+    Dtos.DbProbeDto dbProbe() {
+        return databaseProbe.probe();
     }
 
     @PostMapping("/cache/warm")
     Dtos.ProductCardDto warm() {
         return products.getProductCard(DemoStateService.KNOWN_PRODUCT_ID);
+    }
+
+    @PostMapping("/cache/prewarm-product-cards")
+    Map<String, Object> prewarmProductCards(
+            @RequestParam(defaultValue = "100") @Min(1) @Max(1000) int count
+    ) {
+        return products.prewarmProductCards(count);
     }
 
     @PostMapping("/cache/clear")
@@ -160,15 +216,22 @@ class AdminController {
         return Map.of("deleted", deleted);
     }
 
+    @PostMapping("/cache/clear-product-cards")
+    ResponseEntity<Void> clearProductCards() {
+        productCards.clearAll();
+        products.clearLocalCache();
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/cache/evict/{cacheName}")
     Map<String, Object> evictCache(@PathVariable String cacheName) {
-        long deleted = cache.clearLabKeys();
+        long deleted = cache.clearCacheKeys(cacheName);
         return Map.of("cacheName", cacheName, "deleted", deleted);
     }
 
     @PostMapping("/cache/evict/{cacheName}/{key}")
     ResponseEntity<Void> evictKey(@PathVariable String cacheName, @PathVariable String key) {
-        cache.evictBestEffort(cacheName, key);
+        cache.evict(cacheName, key);
         return ResponseEntity.noContent().build();
     }
 
@@ -220,6 +283,32 @@ class AdminController {
     Dtos.StaleCheckDto checkStale(@PathVariable UUID productId) {
         return products.checkStale(productId);
     }
+
+    @GetMapping("/demo/check-local-stale/{productId}")
+    Dtos.StaleCheckDto checkLocalStale(@PathVariable UUID productId) {
+        return products.checkLocalStale(productId);
+    }
+
+    @PostMapping("/demo/cache-aside-race")
+    Dtos.CacheRaceResultDto cacheAsideRace(@RequestParam(defaultValue = "false") boolean versionFence) {
+        return cacheRace.run(versionFence);
+    }
+
+    @GetMapping("/demo/cache-repairs")
+    List<CacheRepairQueue.CacheRepair> cacheRepairs() {
+        return repairs.snapshot();
+    }
+
+    @GetMapping("/demo/outbox")
+    Map<String, Object> invalidationOutbox() {
+        return Map.of("pending", invalidationOutbox.pendingCount());
+    }
+
+    @PostMapping("/demo/outbox/retry")
+    Map<String, Object> retryInvalidationOutbox() {
+        invalidationOutbox.retryPending();
+        return Map.of("pending", invalidationOutbox.pendingCount());
+    }
 }
 
 @Service
@@ -265,7 +354,12 @@ class DemoSeedService {
                 "user-a",
                 BigDecimal.valueOf(125000)
         )));
-        if (!permissions.existsByAccountIdAndUserIdAndTenantId(DemoStateService.KNOWN_ACCOUNT_ID, "user-a", "tenant-1")) {
+        if (!permissions.existsByAccountIdAndUserIdAndTenantIdAndRole(
+                DemoStateService.KNOWN_ACCOUNT_ID,
+                "user-a",
+                "tenant-1",
+                "MANAGER"
+        )) {
             permissions.save(new AccountPermission(DemoStateService.KNOWN_ACCOUNT_ID, "user-a", "tenant-1", "MANAGER"));
         }
     }
@@ -278,7 +372,6 @@ class DemoSeedService {
             product.description = "Demo product used for cache-vicissitudes load scenarios";
             product.price = BigDecimal.valueOf(10.10);
             product.status = ProductStatus.ACTIVE;
-            product.version++;
             product.updatedAt = Instant.now();
             products.save(product);
         });

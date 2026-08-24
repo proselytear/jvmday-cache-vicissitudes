@@ -1,22 +1,22 @@
 {
   "uid": "cache-lab-overview",
-  "title": "01 Cache Lab Overview",
+  "title": "01 Обзор лаборатории",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "RPS by endpoint",
+      "title": "RPS по HTTP-точкам",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [{"expr": "sum by (method, uri) (rate(http_server_requests_seconds_count{application=\"cache-vicissitudes-lab\"}[1m]))"}],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "HTTP p95/p99 latency",
+      "title": "Задержка HTTP p95/p99",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
         {"expr": "histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{application=\"cache-vicissitudes-lab\"}[2m])))", "legendFormat": "p95 {{uri}}"},
@@ -26,28 +26,28 @@
     },
     {
       "type": "timeseries",
-      "title": "Hikari active / idle / pending",
+      "title": "Hikari: занято / свободно / ожидают",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}", "legendFormat": "active {{instance}}"},
-        {"expr": "hikaricp_connections_idle{application=\"cache-vicissitudes-lab\"}", "legendFormat": "idle {{instance}}"},
-        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "pending {{instance}}"}
+        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}", "legendFormat": "занято {{instance}}"},
+        {"expr": "hikaricp_connections_idle{application=\"cache-vicissitudes-lab\"}", "legendFormat": "свободно {{instance}}"},
+        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "ожидают {{instance}}"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
     },
     {
       "type": "timeseries",
-      "title": "Redis / Postgres throughput",
+      "title": "Операции Redis и PostgreSQL",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "redis ops/sec"},
-        {"expr": "sum(rate(pg_stat_database_xact_commit{datname=\"cachelab\"}[1m]) + rate(pg_stat_database_xact_rollback{datname=\"cachelab\"}[1m]))", "legendFormat": "postgres tx/sec"}
+        {"expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "операции Redis/с"},
+        {"expr": "sum(rate(pg_stat_database_xact_commit{datname=\"cachelab\"}[1m]) + rate(pg_stat_database_xact_rollback{datname=\"cachelab\"}[1m]))", "legendFormat": "транзакции PostgreSQL/с"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
     },
     {
       "type": "logs",
-      "title": "Structured logs",
+      "title": "Структурированные журналы",
       "datasource": {"type": "loki", "uid": "loki"},
       "targets": [{"expr": "{job=\"cache-vicissitudes-lab\"}"}],
       "gridPos": {"h": 10, "w": 24, "x": 0, "y": 16}

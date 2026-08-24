@@ -1,19 +1,18 @@
 @startuml
-title Cache stampede on hot key
-actor "many clients" as Clients
-participant App
+title Лавина запросов для популярного ключа
+actor "Много клиентов" as Clients
+participant "Приложение" as App
 database Redis
 database PostgreSQL
 
 Clients -> App: GET /catalog/pages/1
 App -> Redis: GET catalog-page:1
-Redis --> App: expired/miss
-par many loaders
-  App -> PostgreSQL: expensive catalog load
-  App -> PostgreSQL: expensive catalog load
-  App -> PostgreSQL: expensive catalog load
+Redis --> App: TTL истек, промах
+par много загрузчиков
+  App -> PostgreSQL: дорогая загрузка каталога
+  App -> PostgreSQL: дорогая загрузка каталога
+  App -> PostgreSQL: дорогая загрузка каталога
 end
-PostgreSQL --> App: overloaded
-App --> Clients: high p99
+PostgreSQL --> App: перегрузка
+App --> Clients: высокая p99
 @enduml
-

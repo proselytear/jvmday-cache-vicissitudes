@@ -1,8 +1,12 @@
 .gradle/
 build/
+.demo-sweep/
+.tmp/
 out/
 .idea/
 *.iml
 .env
 *.log
 docker-data/
+.DS_Store
+quiz-platform/

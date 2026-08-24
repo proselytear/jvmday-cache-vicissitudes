@@ -1,26 +1,44 @@
-# Architecture
+# Архитектура
 
-The app models a catalog and account service:
+## Предметная модель
 
-- `Product`, `ProductPrice`, `ProductInventory`
-- `ProductCardDto`, `ProductCardCacheDto`, `CatalogPageDto`
-- `Account`, `AccountPermission`, `AccountViewDto`
-- `AuditEvent`, `demo_state`, `demo_fault_config`
+Сервис хранит товары, цены, остатки, учетные записи и права доступа. В кэш попадают отдельные DTO, а не JPA-сущности.
 
-Cache names:
+Основные области кэша:
 
-- `product-card`
-- `catalog-page`
-- `product-by-sku`
-- `account-view`
+- `product-card`: карточка товара
+- `catalog-page`: страница каталога
+- `product-by-sku`: товар или маркер `NOT_FOUND`
+- `account-view`: намеренно опасный сценарий с авторизацией внутри кэшируемого метода
+- `account-data`: безопасный сценарий, в котором доступ проверяется до чтения из кэша
+- `catalog-sync-false`, `catalog-sync-true`, `catalog-locking-sync`: сравнение вариантов защиты от одновременной загрузки
 
-The demo uses a deliberate cache-aside implementation in `CacheSupport` so each failure mode can be toggled deterministically. Spring Cache and `RedisCacheManager` are still configured to expose Boot cache infrastructure and cache statistics, but the code paths use explicit cache reads/writes to demonstrate failure behavior clearly.
+## Два пути карточки товара
 
-Controlled DB delays happen inside a JDBC connection through `select pg_sleep(?)`. This is intentional: it holds a Hikari connection and makes pool pressure visible under load. Delays are controlled by:
+Ранние акты используют настоящий Spring-прокси: `ProductCardCacheService.getProductCard()` помечен `@Cacheable`. Этот путь нужен, чтобы показать выигрыш и ограничения аннотационного кэширования.
 
-- `POST /api/admin/demo/db-delay?scenario=product-card&ms=100`
-- `POST /api/admin/demo/db-delay?scenario=catalog-page&ms=300`
-- `POST /api/admin/demo/db-delay?scenario=account&ms=50`
+Итоговый сценарий использует явный cache-aside. Перед записью `CacheSupport.setVersionFenced()` сравнивает версию загруженного DTO с поколением ключа в Redis. Lua-скрипт не позволяет старому чтению вернуть в кэш версию, которую уже опередило зафиксированное изменение.
 
-Two-pod mode runs `app-a` and `app-b` with separate in-process Caffeine caches and shared PostgreSQL/Redis. That scenario shows that Redis invalidation does not clear another JVM's local cache.
+Изменение товара в одной транзакции с бизнес-данными создает запись в транзакционном журнале `cache_invalidation_outbox`. После фиксации транзакции сервис пытается сразу удалить значение и обработать запись журнала. Неудачная инвалидация остается в БД и повторяется планировщиком.
 
+Удаление области выполняется через Redis SCAN небольшими пакетами. Команда не использует блокирующий `KEYS`.
+
+## Нагрузка на БД
+
+Управляемая задержка выполняет `select pg_sleep(?)` после получения JDBC-соединения. Поэтому сценарий действительно занимает соединения Hikari и показывает очередь, а не только задерживает поток приложения.
+
+`GET /api/admin/demo/db-probe` всегда обращается к PostgreSQL и записывает `cache_demo_db_probe_duration_seconds`. Этот сигнал показывает деградацию БД даже при прогретом кэше.
+
+## Защита при промахе
+
+Для `catalog-page` реализованы распределенный single-flight на ключе Redis, локальная защита при недоступном Redis и отдельный бюджет обращений к БД для каждой области кэша. Бюджет ограничивает число одновременных загрузок и число загрузок в секунду. При отказе бюджета каталог может вернуть последнее успешное значение не старше 60 секунд.
+
+Для ошибок Redis действует пятисекундный автоматический выключатель. В режиме `fail-open` чтение идет в БД через ограничитель. В режиме `fail-closed` приложение сразу возвращает 503.
+
+## Два экземпляра
+
+`docker-compose.two-pods.yml` запускает `app-a` и `app-b`. PostgreSQL и Redis общие, а Caffeine находится в памяти каждого процесса. Сценарий `demo-11` показывает, что удаление записи из Redis не очищает локальный кэш другого JVM-процесса.
+
+## Границы
+
+Pub/Sub, refresh-ahead и реальное переключение blue-green трафика не реализованы. В презентации это варианты архитектуры, а не результаты этой лаборатории.

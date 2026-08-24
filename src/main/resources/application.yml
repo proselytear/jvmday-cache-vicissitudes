@@ -79,8 +79,14 @@ cache-lab:
     enable-db-delay: ${ENABLE_DB_DELAY:true}
   cache:
     prefix-version: ${CACHE_PREFIX_VERSION:v3}
-    product-card-ttl: 10m
+    product-card-ttl: 30s
     catalog-page-ttl: 30s
     product-by-sku-ttl: 15s
     account-view-ttl: 60s
     ttl-jitter-percent: 15
+  fallback:
+    max-concurrent-loads: ${DB_FALLBACK_MAX_CONCURRENT:4}
+    max-loads-per-second: ${DB_FALLBACK_MAX_PER_SECOND:20}
+  invalidation:
+    retry-enabled: ${CACHE_INVALIDATION_RETRY_ENABLED:true}
+    retry-delay: 2s

@@ -5,8 +5,9 @@ import { reset, scenario, clearCache, warmCache } from './lib/scenario.js';
 
 export const options = {
   scenarios: {
-    cold: { executor: 'constant-vus', vus: 20, duration: '30s', exec: 'cold' },
-    warm: { executor: 'constant-vus', vus: 60, duration: '40s', exec: 'warm', startTime: '35s' },
+    cold_burst: { executor: 'shared-iterations', vus: 100, iterations: 100, exec: 'cold' },
+    warm_once: { executor: 'shared-iterations', vus: 1, iterations: 1, exec: 'warmOnce', startTime: '12s' },
+    warm_traffic: { executor: 'constant-vus', vus: 60, duration: '25s', exec: 'warm', startTime: '15s' },
   },
   thresholds: {
     http_req_failed: ['rate<0.02'],
@@ -21,12 +22,13 @@ export function setup() {
 
 export function cold() {
   ok(get(`/api/products/${PRODUCT_ID}/card`));
-  sleep(0.1);
+}
+
+export function warmOnce() {
+  warmCache();
 }
 
 export function warm() {
-  warmCache();
   ok(get(`/api/products/${PRODUCT_ID}/card`));
   sleep(0.05);
 }
-

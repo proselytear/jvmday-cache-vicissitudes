@@ -1,21 +1,76 @@
-# Talk Scenario
+# Сценарий доклада
 
-The talk is staged as an investigation.
+## Акт 1, слайды 9-16: честно, но медленно
 
-1. No cache: the product-card endpoint reaches PostgreSQL on every request. p95/p99, DB QPS, and Hikari pending rise.
-2. Redis helps: a warm product-card cache lowers latency and DB load.
-3. Cold versus warm: the same code has very different behavior before and after warming.
-4. Stale data: updating PostgreSQL without eviction returns an old cached version.
-5. Eviction helps locally: `@CacheEvict`-style behavior fixes the simplest in-service update path.
-6. Invalidation failure: DB update succeeds, eviction fails, and a 200 response hides stale data.
-7. Negative caching: a cached NOT_FOUND sentinel causes a false 404 after a product is created.
-8. Authorization bug: an account cache key omits security context and leaks a cached DTO.
-9. Safer auth boundary: check authorization before using the cache and discuss cardinality tradeoffs.
-10. Stampede: TTL expiry on a hot catalog key fans out loader calls into PostgreSQL.
-11. Protection: single-flight and TTL jitter reduce loader fan-out.
-12. Local cache plus Redis: app-a returns stale Caffeine data after app-b invalidates Redis.
-13. Serialization release: old cache payload shape triggers deserialization errors and DB fallback.
-14. Cold cache collapse: Redis clear or restart shifts read traffic back to PostgreSQL.
-15. Redis outage: fail-open degrades latency, fail-closed protects correctness by returning 503.
-16. Final reference: collect the engineering checklist for safe cache rollout.
+- Карточка товара читается из PostgreSQL без кэша.
+- Управляемая задержка выполняется при занятом JDBC-соединении.
+- k6 подает 200 запросов/с на два приложения; 65 процентов запросов приходятся на 100 популярных товаров.
+- Фаза ДО длится две минуты и показывает HTTP p95/p99, загрузки БД, RPS, ошибки и Hikari.
 
+Команда: `make demo-performance`.
+
+## Акт 2, слайды 17-26: Redis помогает
+
+- Ранний путь использует настоящий `@Cacheable` через Spring-прокси.
+- При попадании загрузчик, JDBC-задержка и репозиторий не вызываются.
+- Тот же k6-запуск включает кэш, очищает ключи, прогревает 100 товаров и сохраняет нагрузку.
+- `cache_demo_phase` отделяет ДО от ПОСЛЕ на одном графике.
+
+Команда: `make demo-performance`.
+
+## Акт 3, слайды 27-45: кэш нарушает корректность
+
+- `demo-03` показывает устаревшую версию после PATCH.
+- `demo-04` удаляет значение после фиксации транзакции.
+- Каждое изменение товара создает запись журнала инвалидации в бизнес-транзакции.
+- `demo-05` оставляет неуспешную инвалидацию для повтора.
+- `demo-cache-race` воспроизводит устаревшее заполнение и блокирует его поколением ключа.
+- `demo-06` сохраняет ложный `NOT_FOUND` после создания товара.
+- `demo-07` позволяет кэшу обойти проверку доступа, а `demo-08` проверяет арендатора, пользователя и роль до чтения данных.
+
+## Акт 4, слайды 46-56: кэш меняет профиль нагрузки
+
+- Истечение TTL популярного ключа запускает множество одинаковых загрузок.
+- Защищенный вариант использует распределенный single-flight, разброс TTL и бюджет БД по области.
+- При отказе бюджета каталог может вернуть последнее успешное значение не старше 60 секунд.
+- `demo-cold-cache` очищает Redis один раз и направляет тот же набор ключей в БД.
+- `demo-outage` останавливает Redis и сравнивает fail-open с fail-closed.
+
+Команды: `make demo-stampede-matrix`, `make demo-cold-cache`, `make demo-outage`.
+
+## Акт 5, слайды 57-63: релиз меняет байты
+
+- Кэш хранит DTO, а не JPA-сущности.
+- Разрешенные типы сериализатора ограничены DTO лаборатории и нужными типами JDK.
+- Старое значение V1 вызывает резервную загрузку и заменяется значением V2.
+- Версия префикса изолирует несовместимые форматы.
+
+Команда: `make demo-release`. Переключение blue-green трафика не выполняется.
+
+## Акт 6, слайды 64-67: локальный кэш расходится
+
+- app-a и app-b делят Redis и PostgreSQL, но имеют разные Caffeine.
+- app-a прогревается, app-b изменяет товар и очищает Redis.
+- app-a продолжает отдавать старую локальную версию.
+
+Команда: `make demo-11`.
+
+## Акт 7, слайды 68-73: кэш скрывает деградацию БД
+
+- Сначала 100 карточек прогреваются без задержки БД.
+- Затем задержка БД повышается до 600 мс без очистки Redis.
+- Пользовательская p99 остается низкой, а прямой DB probe уже показывает проблему.
+- Одна очистка открывает рост загрузчиков, Hikari pending, p99 и возможных 5xx.
+
+Команда: `make demo-db-degradation`.
+
+## Акт 8, слайды 74-82: явный контракт
+
+- Решение принимается отдельно для каждой области кэша.
+- Итоговый путь карточки использует барьер версий.
+- Авторизация остается за пределами кэшированных данных.
+- Бюджеты БД не делятся между областями.
+- Метрики покрывают скорость, корректность, ошибки и состояние зависимостей.
+- Тесты проверяют прокси Spring, сериализацию, версии, журнал инвалидации, доступ и ограничения загрузки.
+
+Команды: `make demo-metrics`, `make verify`.

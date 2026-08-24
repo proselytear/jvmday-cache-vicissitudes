@@ -1,37 +1,31 @@
 # main
 
-Act: final reference and common lab base.
+`main` содержит итоговый код, инфраструктуру, k6-сценарии, дашборды и документацию.
 
-Problem: main contains the complete implementation, infrastructure, dashboards, k6 scripts, docs, and branch creation script.
+Сценарий по умолчанию: `final-reference`.
 
-Default scenario: `final-reference`
+Основные команды:
 
-Endpoints:
+```sh
+make verify
+make talk-up
+make smoke
+make demo-performance
+make demo-db-degradation
+make demo-metrics
+```
+
+Основные HTTP-точки:
+
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `GET /api/catalog/pages/{page}`
 - `GET /api/accounts/{accountId}`
 - `POST /api/admin/demo/scenario/{scenario}`
 
-k6:
-- `load/k6/final-reference-smoke.js`
+Итоговые дашборды:
 
-Makefile:
-- `make up`
-- `make demo-15`
-- `make smoke`
+- `11 Метрики и отказные тесты`
+- `13 Скрытая деградация БД`
 
-Grafana:
-- `11 Final Reference`
-
-Metrics to watch:
-- `http_server_requests_seconds_bucket`
-- `hikaricp_connections_active`
-- `cache_demo_cache_loader_invocations_total`
-- `cache_demo_cold_cache_rebuilds_total`
-
-Expected result:
-The app starts in the safe final-reference mode with explicit TTLs, versioned prefixes, structured logs, custom correctness metrics, and smoke coverage.
-
-Audience takeaway:
-The final cache design is not just "add Redis"; it is a collection of freshness, safety, fallback, and observability decisions.
+Ключевой тезис: для каждой области кэша отдельно определяются свежесть, ключ, инвалидация, поведение при отказе, совместимость релизов и наблюдаемость.

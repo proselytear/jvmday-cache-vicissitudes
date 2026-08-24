@@ -1,25 +1,25 @@
 {
   "uid": "cache-negative-caching",
-  "title": "06 Negative Caching",
+  "title": "06 Негативное кэширование",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "Negative cache false 404",
+      "title": "Ложный 404 из негативного кэша",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "sum(increase(cache_demo_negative_cache_hits_total[5m]))", "legendFormat": "negative hits"},
-        {"expr": "sum(increase(cache_demo_not_found_after_create_total[5m]))", "legendFormat": "not found after create"}
+        {"expr": "sum(increase(cache_demo_negative_cache_hits_total[5m]))", "legendFormat": "попадания в NOT_FOUND"},
+        {"expr": "sum(increase(cache_demo_not_found_after_create_total[5m]))", "legendFormat": "404 после создания"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "404 by endpoint",
+      "title": "404 по HTTP-точкам",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [{"expr": "sum by (uri) (rate(http_server_requests_seconds_count{status=\"404\"}[1m]))"}],
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}

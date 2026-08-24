@@ -24,7 +24,17 @@ interface AccountRepository extends JpaRepository<Account, UUID> {
 }
 
 interface AccountPermissionRepository extends JpaRepository<AccountPermission, UUID> {
-    boolean existsByAccountIdAndUserIdAndTenantId(UUID accountId, String userId, String tenantId);
+    boolean existsByAccountIdAndUserIdAndTenantIdAndRole(
+            UUID accountId,
+            String userId,
+            String tenantId,
+            String role
+    );
 
-    void deleteByAccountIdAndUserIdAndTenantId(UUID accountId, String userId, String tenantId);
+    void deleteByAccountIdAndUserIdAndTenantIdAndRole(
+            UUID accountId,
+            String userId,
+            String tenantId,
+            String role
+    );
 }

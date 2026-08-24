@@ -1,45 +1,104 @@
-# Demo Script
+# Сценарий демонстрации
 
-Start:
+Документ соответствует текущей презентации из 82 слайдов.
+
+## Подготовка
 
 ```sh
-make up
+make talk-up
 make smoke
 make print-links
 ```
 
-Use Grafana folder `Cache Vicissitudes Lab`.
+Откройте папку Grafana `Cache Vicissitudes Lab`. Для живого показа используйте обновление 5 секунд. Для скриншота фиксируйте диапазон, напечатанный командой сценария.
 
-## Manual curl anchors
+## Слайды 9-26: честная БД и выигрыш Redis
 
 ```sh
-PRODUCT_ID=00000000-0000-0000-0000-000000000001
-ACCOUNT_ID=11111111-1111-1111-1111-111111111111
-
-curl -fsS http://localhost:8080/api/products/$PRODUCT_ID/card
-curl -fsS -X PATCH http://localhost:8080/api/products/$PRODUCT_ID \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Updated during talk"}'
-curl -fsS http://localhost:8080/api/admin/demo/check-stale/$PRODUCT_ID
-curl -fsS -H 'X-User-Id: user-a' -H 'X-Tenant-Id: tenant-1' -H 'X-Role: MANAGER' \
-  http://localhost:8080/api/accounts/$ACCOUNT_ID
+make demo-performance
 ```
 
-## Recommended live order
+Откройте `02 ДО и ПОСЛЕ: без кэша и с Redis`. Один запуск создает сравнимые фазы:
 
-1. `make demo-00`: show no cache and DB pressure.
-2. `make demo-01`: same endpoint, warm Redis, lower latency.
-3. `make demo-03`: update product and show stale cached version.
-4. `make demo-04`: show basic eviction and name its limits.
-5. `make demo-05`: enable invalidation failure and show stale after a successful update.
-6. `make demo-06`: false 404 after product creation.
-7. `make demo-07`: unauthorized user gets cached account DTO.
-8. `make demo-08`: unauthorized user receives 403; discuss key cardinality.
-9. `make demo-09`: wait for hot TTL and show loader fan-out.
-10. `make demo-10`: single-flight reduces fan-out.
-11. `make demo-11`: two pods, app-a local stale data.
-12. `make demo-12`: legacy cache payload triggers deserialization fallback.
-13. `make demo-13`: clear Redis and watch DB pressure.
-14. `make demo-14`: compare fail-open and fail-closed.
-15. `make demo-15`: reference checklist.
+1. ДО: 2 минуты, 200 запросов/с, кэш выключен.
+2. Переключение: включение `@Cacheable`, очистка старых ключей и прогрев 100 популярных товаров.
+3. ПОСЛЕ: 90 секунд с тем же RPS и тем же распределением ключей.
 
+Для слайда 12 во время первой фазы откройте `00 Акт 1: честное узкое место в БД`. Для слайда 24 оставьте на экране обе фазы, нагрузку и ошибки.
+
+## Слайды 27-45: корректность
+
+```sh
+make demo-03
+make demo-04
+make demo-05
+make demo-cache-race
+make demo-06
+make demo-07
+make demo-08
+```
+
+Ожидаемые результаты:
+
+- `demo-03` возвращает версию до PATCH;
+- `demo-04` возвращает новую версию;
+- `demo-05` оставляет запись журнала инвалидации и устраняет ее повторной обработкой;
+- `demo-cache-race` сначала допускает устаревшее заполнение, затем отклоняет его барьером версий;
+- `demo-06` получает ложный 404 после создания товара;
+- `demo-07` пропускает второго пользователя через опасный ключ;
+- `demo-08` возвращает второму пользователю 403 до чтения кэша.
+
+Используйте дашборды `03`, `04`, `06` и `07`.
+
+## Слайды 46-56: TTL, лавина и отказ
+
+```sh
+make demo-stampede
+make demo-stampede-protected
+make demo-stampede-matrix
+make demo-cold-cache
+make demo-outage
+```
+
+На слайде 49 откройте `05 Лавина запросов`. Сравнивайте режимы по числу загрузчиков, HTTP p99/5xx, Hikari pending и решениям ограничителя. `demo-cold-cache` очищает Redis один раз после прогретой фазы. `demo-outage` действительно останавливает контейнер Redis и восстанавливает его через обработчик завершения скрипта.
+
+## Слайды 57-63: формат данных и релиз
+
+```sh
+make demo-release
+```
+
+Откройте `09 Сериализация и релиз`. k6 проверяет ошибку чтения старого объекта, успешную загрузку из БД и запись схемы V2. Диаграмма blue-green на слайдах остается концептуальной.
+
+## Слайды 64-67: локальный кэш
+
+```sh
+make demo-11
+```
+
+Откройте `08 Локальный кэш и Redis`. app-a сохраняет значение в Caffeine, app-b изменяет товар и очищает Redis, после чего проверка сравнивает фактические версии двух JVM.
+
+## Слайды 68-73: скрытая деградация БД
+
+```sh
+make demo-db-degradation
+```
+
+Откройте `13 Скрытая деградация БД` и читайте график слева направо:
+
+1. пользовательская p99 низкая, а прямая проверка БД уже занимает около 600 мс;
+2. желтый маркер обозначает однократную очистку Redis;
+3. после маркера растут загрузки из БД, p99, Hikari active/pending и возможные 5xx.
+
+Слайд 69 показывает скрытую фазу до очистки. Слайд 70 показывает маркер и проявившийся отказ после него.
+
+## Слайды 74-82: итоговый контракт
+
+```sh
+make demo-metrics
+make verify
+```
+
+Откройте `11 Метрики и отказные тесты` по ссылке, напечатанной сценарием. Верхние ряды относятся к эксплуатационным метрикам. Нижние панели показывают реальные события корректности и выполненные отказные тесты.
+
+В лаборатории нет refresh-ahead, Pub/Sub и переключения blue-green трафика. Не выдавайте нулевые значения этих механизмов за результат теста.

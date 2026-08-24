@@ -1,25 +1,22 @@
 # Cache Vicissitudes Lab
 
-Demo lab for the talk "Превратности кэша: как Redis спасает latency и тихо ломает корректность в сервисах".
+Лаборатория для доклада «Превратности кэша: как Redis спасает latency и тихо ломает корректность в сервисах».
 
-The repository is a Spring Boot 4 / Java 25 service with PostgreSQL, Redis, Caffeine, Flyway, Actuator, Micrometer, OpenTelemetry, Grafana Mimir, Loki, Alloy, Tempo, exporters, and k6 scenarios. It is built to show the arc of a cache rollout: latency improves first, then correctness, invalidation, security, stampede, release compatibility, and cold-cache behavior become production problems.
+Проект воспроизводит путь доклада: чтение без кэша, выигрыш от Redis, устаревшие данные, ошибки инвалидации, негативное кэширование, нарушение авторизации, лавину запросов после истечения TTL, отказ Redis, несовместимость формата данных, расхождение локальных кэшей и скрытую деградацию БД.
 
-## Verified stack
+Основной сервис написан на Java 25 и Spring Boot 4. Для сценариев используются PostgreSQL, Redis, Caffeine и k6. Метрики, журналы и трассировки поступают через Alloy в Mimir, Loki и Tempo, а Grafana загружает готовые дашборды при старте.
 
-Spring Boot 4.1.0 is used with Boot 4 artifact names:
+## Требования
 
-- `org.springframework.boot:spring-boot-starter-webmvc`
-- `org.springframework.boot:spring-boot-starter-data-jpa`
-- `org.springframework.boot:spring-boot-starter-data-redis`
-- `org.springframework.boot:spring-boot-starter-flyway`
-- `org.springframework.boot:spring-boot-starter-micrometer-metrics`
-- `org.springframework.boot:spring-boot-starter-opentelemetry`
-- `io.micrometer:micrometer-registry-prometheus`
-- `com.fasterxml.jackson.core:jackson-databind` and `com.fasterxml.jackson.datatype:jackson-datatype-jsr310` for Redis cache payload compatibility with Spring Data Redis' Jackson 2 serializer
+- Docker с поддержкой `docker compose`
+- `make`
+- `curl`
+- `jq`
+- JDK не требуется для запуска контейнеров; для `make verify` вне контейнеров нужен JDK 25
 
-The Dockerfile uses the official Eclipse Temurin `25-jdk` image. The compose stack pins PostgreSQL `16-alpine`, Redis `7.4-alpine`, Grafana `12.0.2`, Mimir `2.16.0`, Loki `3.5.0`, Alloy `v1.9.1`, Tempo `2.8.1`, redis_exporter `v1.70.0`, postgres_exporter `v0.17.1`, and k6 `1.0.0`.
+Все опубликованные порты привязаны к `127.0.0.1`. Управляющие HTTP-точки не предназначены для удаленного доступа.
 
-## Quick start
+## Быстрый запуск
 
 ```sh
 cp .env.example .env
@@ -28,122 +25,128 @@ make smoke
 make print-links
 ```
 
-Open:
+`make up` запускает один экземпляр приложения. Этот режим подходит для разработки и ручных запросов.
 
-- App: http://localhost:8080
-- Grafana: http://localhost:3000, `admin` / `admin`
-- Actuator metrics: http://localhost:8080/actuator/prometheus
-
-## Demo flow
+Для сценария доклада нужен общий стек с двумя экземплярами приложения:
 
 ```sh
-make demo-00
-make demo-01
-make demo-02
+make talk-up
+make smoke
+```
+
+Команды ждут готовности приложений и сервисов наблюдаемости. При смене топологии Compose удаляет контейнеры от предыдущего режима, поэтому метрики не смешиваются между одним и двумя экземплярами.
+
+Адреса по умолчанию:
+
+- приложение: <http://localhost:8080>
+- app-a: <http://localhost:8081>
+- app-b: <http://localhost:8082>
+- Grafana: <http://localhost:3000>
+- Prometheus-метрики: <http://localhost:8080/actuator/prometheus>
+
+Логин и пароль Grafana задаются через `GRAFANA_ADMIN_USER` и `GRAFANA_ADMIN_PASSWORD`. Значения по умолчанию: `admin` / `admin`.
+
+Если локальные порты заняты, измените только переменные `HOST_*` в `.env`. Внутренние адреса контейнеров менять не нужно.
+
+## Основные команды
+
+```sh
+make help             # краткая справка
+make verify           # Compose, дашборды, shell-сценарии и тесты Java
+make talk-up          # стек доклада с app-a и app-b
+make smoke            # проверка работающего API и файлов дашбордов
+make demo-performance # единый график ДО и ПОСЛЕ
+make demo-metrics     # данные для итогового дашборда
+make demo-sweep       # последовательный запуск сценариев 00..15
+make down             # остановка стека
+```
+
+Каждая команда `make demo-*` сама поднимает двухэкземплярную топологию, если запуск выполняется отдельно. k6 передает состояние сценария обоим приложениям.
+
+## Порядок демонстрации
+
+```sh
+make demo-performance
 make demo-03
 make demo-04
 make demo-05
+make demo-cache-race
 make demo-06
 make demo-07
 make demo-08
-make demo-09
-make demo-10
+make demo-stampede
+make demo-stampede-protected
+make demo-stampede-matrix
+make demo-cold-cache
+make demo-outage
+make demo-release
 make demo-11
-make demo-12
-make demo-13
-make demo-14
+make demo-db-degradation
 make demo-15
+make demo-metrics
 ```
 
-Each `demo-*` target resets state, applies the scenario, runs the corresponding k6 script, and prints links, expected metrics, and manual curl checks.
+Точный порядок слайдов, команд и ожидаемых признаков приведен в [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). Соответствие текущей презентации коду описано в [docs/PRESENTATION_TRACEABILITY.md](docs/PRESENTATION_TRACEABILITY.md).
 
-## Branches
+## HTTP-точки
 
-Run this once after the initial commit if branches were not already created:
-
-```sh
-scripts/create-demo-branches.sh
-```
-
-Expected branches:
-
-- `demo/00-baseline-no-cache`
-- `demo/01-cacheable-happy-path`
-- `demo/02-warm-vs-cold-cache`
-- `demo/03-stale-data-bug`
-- `demo/04-stale-data-fixed`
-- `demo/05-cache-aside-failure`
-- `demo/06-negative-caching-bug`
-- `demo/07-cache-key-security-bug`
-- `demo/08-cache-key-safe-cardinality-tradeoff`
-- `demo/09-cache-stampede-bug`
-- `demo/10-cache-stampede-protected`
-- `demo/11-local-cache-caffeine-bug`
-- `demo/12-serialization-release-bug`
-- `demo/13-cold-cache-db-collapse`
-- `demo/14-redis-outage`
-- `demo/15-final-reference`
-
-Every branch contains `docs/BRANCH.md` and sets `cache-lab.demo.default-scenario` for that branch.
-
-## Main endpoints
-
-Product:
+Основной поток:
 
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `POST /api/products`
 - `GET /api/products/by-sku/{sku}`
-
-Catalog:
-
 - `GET /api/catalog/pages/{page}`
-
-Account demo:
-
 - `GET /api/accounts/{accountId}`
-- `POST /api/accounts/{accountId}/grant`
-- `POST /api/accounts/{accountId}/revoke`
 
-Use these account headers:
-
-```http
-X-User-Id: user-a
-X-Tenant-Id: tenant-1
-X-Role: MANAGER
-```
-
-Admin:
+Управление лабораторией:
 
 - `POST /api/admin/demo/reset`
 - `POST /api/admin/demo/seed`
 - `POST /api/admin/demo/scenario/{scenario}`
 - `POST /api/admin/demo/db-delay?scenario=product-card&ms=100`
+- `GET /api/admin/demo/db-probe`
 - `POST /api/admin/cache/warm`
 - `POST /api/admin/cache/clear`
 - `POST /api/admin/demo/redis-mode?mode=fail-open`
 - `POST /api/admin/demo/invalidation-failure?enabled=true`
+- `POST /api/admin/demo/cache-aside-race?versionFence=true`
 - `GET /api/admin/demo/state`
-- `GET /api/admin/demo/check-stale/{productId}`
+- `GET /api/admin/demo/outbox`
 
-Known IDs:
+Известные идентификаторы:
 
-- Product: `00000000-0000-0000-0000-000000000001`
-- Account: `11111111-1111-1111-1111-111111111111`
+- товар: `00000000-0000-0000-0000-000000000001`
+- учетная запись: `11111111-1111-1111-1111-111111111111`
 
-## Observability
+Для запросов к учетной записи нужны заголовки `X-User-Id`, `X-Tenant-Id` и `X-Role`. Рабочий пример: `user-a`, `tenant-1`, `MANAGER`.
 
-Alloy scrapes `/actuator/prometheus`, redis_exporter, and postgres_exporter, then writes metrics to Mimir. The app writes JSON logs to `/var/log/cache-lab/*.log`, Alloy forwards them to Loki, and traces go to Alloy OTLP then Tempo. Grafana provisions all datasources and dashboards automatically.
+## Ветки сценариев
 
-Read:
+Ветки `demo/00-*` ... `demo/15-*` выбирают сценарий по умолчанию и содержат собственный `docs/BRANCH.md`. Это точки входа в сценарии, а не история пошагового написания системы.
 
-- `docs/DEMO_SCRIPT.md`
-- `docs/PRESENTATION_TRACEABILITY.md`
-- `docs/METRICS.md`
-- `docs/DASHBOARDS.md`
-- `docs/OBSERVABILITY.md`
-- `docs/INCIDENT_PLAYBOOK.md`
+После фиксации итоговой `main` ветки пересоздаются явно:
 
-## Known limitations
+```sh
+RECREATE_DEMO_BRANCHES=1 make branches
+make verify-branches
+```
 
-This is a local conference demo, not a production deployment. It does not include Kubernetes, Redis Cluster, Kafka, Keycloak, or a frontend framework. The service exposes scenario toggles through admin endpoints so each branch and each Make target can reproduce a specific failure deterministically.
+Первая команда удаляет существующие локальные `demo/*` и создает их от текущей `main`. Не запускайте ее, если в этих ветках есть несохраненные изменения. Для уже опубликованных веток потребуется осознанное обновление удаленных ссылок.
+
+## Границы лаборатории
+
+Реализованы реальные отказные сценарии, проверяемые кодом, k6 и метриками. Диаграммы blue-green, Pub/Sub и фонового refresh-ahead в презентации остаются архитектурными вариантами: лаборатория не выполняет переключение blue-green трафика, не распространяет инвалидацию через Pub/Sub и не запускает фоновое обновление кэша.
+
+Проект не является производственным шаблоном. В нем намеренно открыты локальные управляющие HTTP-точки и присутствуют режимы с ошибочным поведением. Перед переносом решений в рабочую систему используйте контракт из [docs/CACHE_CONTRACT.md](docs/CACHE_CONTRACT.md), а не отдельный демонстрационный сценарий.
+
+## Документы
+
+- [Архитектура](docs/ARCHITECTURE.md)
+- [Сценарий демонстрации](docs/DEMO_SCRIPT.md)
+- [Дашборды и слайды](docs/DASHBOARDS.md)
+- [Метрики](docs/METRICS.md)
+- [Наблюдаемость](docs/OBSERVABILITY.md)
+- [Контракт кэша](docs/CACHE_CONTRACT.md)
+- [План действий при сбоях](docs/INCIDENT_PLAYBOOK.md)
+- [Демонстрационные ветки](docs/BRANCHES.md)

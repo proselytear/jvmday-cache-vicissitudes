@@ -1,21 +1,20 @@
 @startuml
-title Cache-aside read
-actor Client
-participant App
+title Чтение cache-aside
+actor "Клиент" as Client
+participant "Приложение" as App
 database Redis
 database PostgreSQL
 
-Client -> App: read key
+Client -> App: чтение ключа
 App -> Redis: GET key
-alt cache hit
-  Redis --> App: cached DTO
-  App --> Client: cached response
-else cache miss
+alt попадание в кэш
+  Redis --> App: DTO из кэша
+  App --> Client: ответ из кэша
+else промах
   Redis --> App: nil
-  App -> PostgreSQL: load
-  PostgreSQL --> App: row
-  App -> Redis: SET key ttl
-  App --> Client: fresh response
+  App -> PostgreSQL: загрузка
+  PostgreSQL --> App: строка
+  App -> Redis: SET key TTL
+  App --> Client: актуальный ответ
 end
 @enduml
-

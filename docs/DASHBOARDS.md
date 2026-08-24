@@ -1,18 +1,35 @@
-# Dashboards
+# Дашборды
 
-All dashboard files live under `infrastructure/grafana/dashboards` and are provisioned automatically.
+Grafana автоматически загружает JSON из `infrastructure/grafana/dashboards`.
 
-| Dashboard | Purpose | PromQL / LogQL focus | Scenarios |
-| --- | --- | --- | --- |
-| `01 Cache Lab Overview` | Global HTTP, DB, Redis, and logs | `http_server_requests_seconds_*`, `hikaricp_*`, `redis_commands_processed_total`, Loki app logs | all |
-| `02 Baseline vs Redis` | Compare no cache versus warm Redis | product-card HTTP latency, DB loader count, Hikari pending | 00, 01, 02 |
-| `03 Correctness / Stale Data` | Show stale reads after updates | `cache_demo_stale_reads_total`, PATCH count, `cache_stale_read_detected` | 03, 04 |
-| `04 Invalidation Failures` | Eviction failure and lag | `cache_demo_cache_eviction_errors_total`, `cache_demo_cache_invalidation_lag_seconds` | 05 |
-| `05 Cache Stampede` | Hot key TTL expiry | `cache_demo_cache_loader_invocations_total`, catalog loader duration, Hikari pending | 09, 10 |
-| `06 Negative Caching` | False 404 after create | `cache_demo_negative_cache_hits_total`, `cache_demo_not_found_after_create_total` | 06 |
-| `07 Cache Key Security` | Unauthorized cache hit | `cache_demo_auth_mismatch_total`, account 403/200 rates, `auth_mismatch_detected` | 07, 08 |
-| `08 Local Cache + Redis` | Two-pod local cache divergence | `cache_demo_local_cache_stale_reads_total`, RPS by instance | 11 |
-| `09 Serialization / Release` | Legacy cache payload fallback | `cache_demo_deserialization_errors_total`, `cache_demo_db_fallback_total` | 12 |
-| `10 Cold Cache / Redis Outage` | DB collapse and outage modes | `cache_demo_cold_cache_rebuilds_total`, `cache_demo_redis_outage_fallback_total`, Redis exporter | 13, 14 |
-| `11 Final Reference` | Production-shaped cache guardrails | HTTP latency, loader count, correctness counters, Hikari pending, Loki JSON logs | 15 |
-| `11 Traces and Logs` | Trace/log correlation | Loki JSON logs with trace ids | all |
+| Дашборд | Что доказывает | Команда |
+| --- | --- | --- |
+| `00 Акт 1: честное узкое место в БД` | система без кэша упирается в БД и Hikari | `make demo-performance`, фаза ДО |
+| `01 Обзор лаборатории` | общий HTTP, БД, Redis и журналы | любой сценарий |
+| `02 ДО и ПОСЛЕ: без кэша и с Redis` | одинаковая нагрузка до и после включения Redis | `make demo-performance` |
+| `03 Корректность: устаревшие данные` | версия в кэше отстает от версии в БД | `make demo-03`, `make demo-04` |
+| `04 Ошибки инвалидации` | сбой удаления, журнал инвалидации и барьер версий | `make demo-05`, `make demo-cache-race` |
+| `05 Лавина запросов` | число загрузчиков и давление на БД для разных защит | `make demo-stampede-matrix` |
+| `06 Негативное кэширование` | ложный 404 после создания товара | `make demo-06` |
+| `07 Безопасность ключа кэша` | опасный ответ 200 и безопасный ответ 403 | `make demo-07`, `make demo-08` |
+| `08 Локальный кэш и Redis` | расхождение Caffeine между app-a и app-b | `make demo-11` |
+| `09 Сериализация и релиз` | ошибка чтения V1 и восстановление значения V2 | `make demo-release` |
+| `10 Холодный кэш и отказ Redis` | массовые промахи и настоящий отказ Redis | `make demo-cold-cache`, `make demo-outage` |
+| `11 Метрики и отказные тесты` | итоговые эксплуатационные и корректностные сигналы | `make demo-metrics` |
+| `11 Трассировки и журналы` | связь журналов и трассировок | любой сценарий |
+| `13 Скрытая деградация БД` | медленная БД скрыта кэшем, затем проявляется после очистки | `make demo-db-degradation` |
+
+## Скриншоты для презентации
+
+| Слайд | Дашборд | Что должно попасть в кадр |
+| --- | --- | --- |
+| 12 | `00 Акт 1: честное узкое место в БД` | `CACHE OFF`, p95/p99, доля чтений из БД, активные и ожидающие соединения, низкий 5xx |
+| 24 | `02 ДО и ПОСЛЕ: без кэша и с Redis` | обе фазы, одинаковый RPS, снижение p95/p99 и загрузок БД, рост доли попаданий, контроль ошибок |
+| 49 | `05 Лавина запросов` | число загрузчиков, p95 загрузки, HTTP p99/5xx, Hikari pending и решения ограничителя |
+| 69 | `13 Скрытая деградация БД` | низкая задержка пользователя при уже высокой задержке прямой проверки БД |
+| 70 | `13 Скрытая деградация БД` | маркер очистки, рост загрузчиков, HTTP p99, Hikari и ошибок после него |
+| 74-80 | `11 Метрики и отказные тесты` | верхние ряды метрик и оба нижних блока отказных свидетельств |
+
+Для сравнительного графика не обрезайте RPS, ошибки и границу фаз. Для слайдов 69 и 70 используйте разные фрагменты одного запуска. Маркер очистки должен оставаться видимым на слайде 70.
+
+`make demo-metrics` печатает точный диапазон времени для итогового экрана. Проверки DTO V1/V2 и двух JVM подтверждают совместимость, важную для blue-green, но не выполняют реальное переключение трафика.

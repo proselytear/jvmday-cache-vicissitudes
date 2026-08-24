@@ -1,28 +1,47 @@
 {
   "uid": "cache-invalidation-failures",
-  "title": "04 Invalidation Failures",
+  "title": "04 Ошибки инвалидации",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "Eviction errors and lag",
+      "title": "Ошибки и задержка инвалидации",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "sum by (cache_name) (increase(cache_demo_cache_eviction_errors_total[5m]))", "legendFormat": "errors {{cache_name}}"},
-        {"expr": "sum by (cache_name) (rate(cache_demo_cache_invalidation_lag_seconds_sum[5m])) / sum by (cache_name) (rate(cache_demo_cache_invalidation_lag_seconds_count[5m]))", "legendFormat": "avg lag {{cache_name}}"}
+        {"expr": "sum by (cache_name) (increase(cache_demo_cache_eviction_errors_total[5m]))", "legendFormat": "ошибки {{cache_name}}"},
+        {"expr": "sum by (cache_name) (rate(cache_demo_cache_invalidation_lag_seconds_sum[5m])) / sum by (cache_name) (rate(cache_demo_cache_invalidation_lag_seconds_count[5m]))", "legendFormat": "средняя задержка {{cache_name}}"}
       ],
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "Гонка cache-aside: старая запись и барьер версий",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum(increase(cache_demo_stale_reads_total[5m]))", "legendFormat": "устаревшие чтения"},
+        {"expr": "sum(increase(cache_demo_stale_put_rejected_total[5m]))", "legendFormat": "отклоненные старые записи"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Надежная очередь инвалидации",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum by (outcome) (increase(cache_demo_invalidation_outbox_total[5m]))", "legendFormat": "{{outcome}}"}
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
     },
     {
       "type": "logs",
       "title": "cache_eviction_failed",
       "datasource": {"type": "loki", "uid": "loki"},
       "targets": [{"expr": "{job=\"cache-vicissitudes-lab\", event=\"cache_eviction_failed\"}"}],
-      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 8}
+      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 16}
     }
   ]
 }

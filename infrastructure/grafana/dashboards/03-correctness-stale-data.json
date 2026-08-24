@@ -1,26 +1,26 @@
 {
   "uid": "cache-stale-data",
-  "title": "03 Correctness / Stale Data",
+  "title": "03 Корректность: устаревшие данные",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "Stale reads",
+      "title": "Устаревшие чтения",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [{"expr": "sum by (cache_name, endpoint) (increase(cache_demo_stale_reads_total[5m]))"}],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "Product updates and cache clears",
+      "title": "Изменения товара и очистки кэша",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "sum(increase(http_server_requests_seconds_count{method=\"PATCH\", uri=\"/api/products/{productId}\"}[5m]))", "legendFormat": "PATCH product"},
-        {"expr": "sum(increase(cache_demo_cache_clear_total[5m]))", "legendFormat": "cache clear"}
+        {"expr": "sum(increase(http_server_requests_seconds_count{method=\"PATCH\", uri=\"/api/products/{productId}\"}[5m]))", "legendFormat": "PATCH товара"},
+        {"expr": "sum(increase(cache_demo_cache_clear_total[5m]))", "legendFormat": "очистка кэша"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
     },

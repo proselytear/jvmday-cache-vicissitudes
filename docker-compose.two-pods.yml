@@ -2,18 +2,34 @@ services:
   app-a:
     build: .
     image: cache-vicissitudes-lab:local
-    env_file:
-      - .env.example
     environment:
       INSTANCE_ID: app-a
       SERVER_PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cachelab
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-cachelab}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-cachelab}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-cachelab}
       REDIS_HOST: redis
+      REDIS_PORT: 6379
+      HIKARI_MAX_POOL_SIZE: ${HIKARI_MAX_POOL_SIZE:-10}
+      HIKARI_MIN_IDLE: ${HIKARI_MIN_IDLE:-2}
+      PRODUCT_CARD_DB_DELAY_MS: ${PRODUCT_CARD_DB_DELAY_MS:-80}
+      CATALOG_PAGE_DB_DELAY_MS: ${CATALOG_PAGE_DB_DELAY_MS:-300}
+      ACCOUNT_DB_DELAY_MS: ${ACCOUNT_DB_DELAY_MS:-50}
+      ENABLE_DB_DELAY: ${ENABLE_DB_DELAY:-true}
+      CACHE_PREFIX_VERSION: ${CACHE_PREFIX_VERSION:-v3}
+      CACHE_LAB_CACHE_PRODUCT_CARD_TTL: ${CACHE_LAB_CACHE_PRODUCT_CARD_TTL:-30s}
+      CACHE_LAB_CACHE_CATALOG_PAGE_TTL: ${CACHE_LAB_CACHE_CATALOG_PAGE_TTL:-30s}
+      CACHE_LAB_CACHE_PRODUCT_BY_SKU_TTL: ${CACHE_LAB_CACHE_PRODUCT_BY_SKU_TTL:-15s}
+      CACHE_LAB_CACHE_ACCOUNT_VIEW_TTL: ${CACHE_LAB_CACHE_ACCOUNT_VIEW_TTL:-60s}
+      CACHE_LAB_CACHE_TTL_JITTER_PERCENT: ${CACHE_LAB_CACHE_TTL_JITTER_PERCENT:-15}
+      DB_FALLBACK_MAX_CONCURRENT: ${DB_FALLBACK_MAX_CONCURRENT:-4}
+      DB_FALLBACK_MAX_PER_SECOND: ${DB_FALLBACK_MAX_PER_SECOND:-20}
       OTLP_ENDPOINT: http://alloy:4318/v1/traces
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
       LOG_FILE: /var/log/cache-lab/app-a.log
-      DEMO_SCENARIO: 11-local-cache-caffeine-bug
+      DEMO_SCENARIO: ${DEMO_SCENARIO:-final-reference}
     ports:
-      - "8081:8080"
+      - "127.0.0.1:${HOST_APP_A_PORT:-8081}:8080"
     volumes:
       - app-logs:/var/log/cache-lab
     depends_on:
@@ -27,18 +43,34 @@ services:
   app-b:
     build: .
     image: cache-vicissitudes-lab:local
-    env_file:
-      - .env.example
     environment:
       INSTANCE_ID: app-b
       SERVER_PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cachelab
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-cachelab}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-cachelab}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-cachelab}
       REDIS_HOST: redis
+      REDIS_PORT: 6379
+      HIKARI_MAX_POOL_SIZE: ${HIKARI_MAX_POOL_SIZE:-10}
+      HIKARI_MIN_IDLE: ${HIKARI_MIN_IDLE:-2}
+      PRODUCT_CARD_DB_DELAY_MS: ${PRODUCT_CARD_DB_DELAY_MS:-80}
+      CATALOG_PAGE_DB_DELAY_MS: ${CATALOG_PAGE_DB_DELAY_MS:-300}
+      ACCOUNT_DB_DELAY_MS: ${ACCOUNT_DB_DELAY_MS:-50}
+      ENABLE_DB_DELAY: ${ENABLE_DB_DELAY:-true}
+      CACHE_PREFIX_VERSION: ${CACHE_PREFIX_VERSION:-v3}
+      CACHE_LAB_CACHE_PRODUCT_CARD_TTL: ${CACHE_LAB_CACHE_PRODUCT_CARD_TTL:-30s}
+      CACHE_LAB_CACHE_CATALOG_PAGE_TTL: ${CACHE_LAB_CACHE_CATALOG_PAGE_TTL:-30s}
+      CACHE_LAB_CACHE_PRODUCT_BY_SKU_TTL: ${CACHE_LAB_CACHE_PRODUCT_BY_SKU_TTL:-15s}
+      CACHE_LAB_CACHE_ACCOUNT_VIEW_TTL: ${CACHE_LAB_CACHE_ACCOUNT_VIEW_TTL:-60s}
+      CACHE_LAB_CACHE_TTL_JITTER_PERCENT: ${CACHE_LAB_CACHE_TTL_JITTER_PERCENT:-15}
+      DB_FALLBACK_MAX_CONCURRENT: ${DB_FALLBACK_MAX_CONCURRENT:-4}
+      DB_FALLBACK_MAX_PER_SECOND: ${DB_FALLBACK_MAX_PER_SECOND:-20}
       OTLP_ENDPOINT: http://alloy:4318/v1/traces
+      TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLING_PROBABILITY:-1.0}
       LOG_FILE: /var/log/cache-lab/app-b.log
-      DEMO_SCENARIO: 11-local-cache-caffeine-bug
+      DEMO_SCENARIO: ${DEMO_SCENARIO:-final-reference}
     ports:
-      - "8082:8080"
+      - "127.0.0.1:${HOST_APP_B_PORT:-8082}:8080"
     volumes:
       - app-logs:/var/log/cache-lab
     depends_on:
@@ -52,13 +84,13 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: cachelab
-      POSTGRES_USER: cachelab
-      POSTGRES_PASSWORD: cachelab
+      POSTGRES_DB: ${POSTGRES_DB:-cachelab}
+      POSTGRES_USER: ${POSTGRES_USER:-cachelab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cachelab}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${HOST_POSTGRES_PORT:-5432}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cachelab -d cachelab"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -71,7 +103,7 @@ services:
     image: redis:7.4-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${HOST_REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -87,13 +119,15 @@ services:
       - /etc/alloy/config.alloy
       - --server.http.listen-addr=0.0.0.0:12345
     ports:
-      - "12345:12345"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:${HOST_ALLOY_PORT:-12345}:12345"
+      - "127.0.0.1:${HOST_OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${HOST_OTLP_HTTP_PORT:-4318}:4318"
     volumes:
       - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - app-logs:/var/log/cache-lab:ro
     depends_on:
+      - app-a
+      - app-b
       - mimir
       - loki
       - tempo
@@ -104,9 +138,10 @@ services:
 
   mimir:
     image: grafana/mimir:2.16.0
+    user: "0"
     command: ["-config.file=/etc/mimir/mimir.yml"]
     ports:
-      - "9009:9009"
+      - "127.0.0.1:${HOST_MIMIR_PORT:-9009}:9009"
     volumes:
       - ./infrastructure/mimir/mimir.yml:/etc/mimir/mimir.yml:ro
       - mimir-data:/data/mimir
@@ -117,7 +152,7 @@ services:
     image: grafana/loki:3.5.0
     command: ["-config.file=/etc/loki/loki.yml"]
     ports:
-      - "3100:3100"
+      - "127.0.0.1:${HOST_LOKI_PORT:-3100}:3100"
     volumes:
       - ./infrastructure/loki/loki.yml:/etc/loki/loki.yml:ro
       - loki-data:/loki
@@ -126,9 +161,10 @@ services:
 
   tempo:
     image: grafana/tempo:2.8.1
+    user: "0"
     command: ["-config.file=/etc/tempo/tempo.yml"]
     ports:
-      - "3200:3200"
+      - "127.0.0.1:${HOST_TEMPO_PORT:-3200}:3200"
     volumes:
       - ./infrastructure/tempo/tempo.yml:/etc/tempo/tempo.yml:ro
       - tempo-data:/tmp/tempo
@@ -138,23 +174,30 @@ services:
   grafana:
     image: grafana/grafana:12.0.2
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:${HOST_GRAFANA_PORT:-3000}:3000"
     volumes:
       - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
+    depends_on:
+      - mimir
+      - loki
+      - tempo
     networks:
       - cache-lab
 
   postgres-exporter:
     image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
     environment:
-      DATA_SOURCE_NAME: postgresql://cachelab:cachelab@postgres:5432/cachelab?sslmode=disable
+      DATA_SOURCE_URI: postgres:5432/${POSTGRES_DB:-cachelab}?sslmode=disable
+      DATA_SOURCE_USER: ${POSTGRES_USER:-cachelab}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:-cachelab}
     ports:
-      - "9187:9187"
+      - "127.0.0.1:${HOST_POSTGRES_EXPORTER_PORT:-9187}:9187"
     depends_on:
       postgres:
         condition: service_healthy
@@ -166,16 +209,28 @@ services:
     environment:
       REDIS_ADDR: redis://redis:6379
     ports:
-      - "9121:9121"
+      - "127.0.0.1:${HOST_REDIS_EXPORTER_PORT:-9121}:9121"
     depends_on:
       redis:
         condition: service_healthy
     networks:
       - cache-lab
 
+  k6:
+    image: grafana/k6:1.0.0
+    profiles: ["tools"]
+    environment:
+      BASE_URL: http://app-a:8080
+      APP_A_URL: http://app-a:8080
+      APP_B_URL: http://app-b:8080
+    volumes:
+      - ./load/k6:/scripts:ro
+    entrypoint: ["k6"]
+    networks:
+      - cache-lab
+
 networks:
   cache-lab:
-    name: cache-vicissitudes-lab
 
 volumes:
   postgres-data:
@@ -184,4 +239,3 @@ volumes:
   loki-data:
   tempo-data:
   grafana-data:
-

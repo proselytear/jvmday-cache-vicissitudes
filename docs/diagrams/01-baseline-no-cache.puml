@@ -1,16 +1,15 @@
 @startuml
-title Baseline without cache
-actor Client
-participant "Spring MVC app" as App
+title Исходная система без кэша
+actor "Клиент" as Client
+participant "Приложение Spring MVC" as App
 database "PostgreSQL" as DB
 
 Client -> App: GET /api/products/{id}/card
-App -> DB: select product + pg_sleep
+App -> DB: SELECT товара + pg_sleep
 DB --> App: ProductCardDto
 App --> Client: 200
 note over DB
-Every read holds a Hikari connection.
-p95/p99 and DB QPS rise under load.
+Каждое чтение занимает соединение Hikari.
+p95/p99 и число запросов к БД растут под нагрузкой.
 end note
 @enduml
-

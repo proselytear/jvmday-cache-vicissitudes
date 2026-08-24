@@ -1,18 +1,17 @@
 @startuml
-title Cache-aside invalidation failure
-actor Client
-participant App
+title Ошибка инвалидации cache-aside
+actor "Клиент" as Client
+participant "Приложение" as App
 database PostgreSQL
 database Redis
 
-Client -> App: PATCH product
-App -> PostgreSQL: commit version=2
-PostgreSQL --> App: committed
+Client -> App: PATCH товара
+App -> PostgreSQL: фиксация version=2
+PostgreSQL --> App: зафиксировано
 App -> Redis: DEL product-card:{id}
-Redis --> App: timeout/error
+Redis --> App: тайм-аут или ошибка
 App --> Client: 200
-Client -> App: GET product card
-App -> Redis: cached version=1
-App --> Client: stale response
+Client -> App: GET карточки товара
+App -> Redis: сохранена version=1
+App --> Client: устаревший ответ
 @enduml
-

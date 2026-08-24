@@ -1,17 +1,23 @@
-import { sleep } from 'k6';
-import { get, PRODUCT_ID } from './lib/http.js';
-import { ok } from './lib/checks.js';
+import { getFromAppPool, skewedProductId } from './lib/http.js';
+import { ok, jsonSatisfies } from './lib/checks.js';
 import { reset, scenario, warmCache } from './lib/scenario.js';
 
+const TARGET_RPS = Number(__ENV.TARGET_RPS || 200);
+
 export const options = {
-  stages: [
-    { duration: '15s', target: 20 },
-    { duration: '45s', target: 80 },
-    { duration: '15s', target: 0 },
-  ],
+  scenarios: {
+    warm_cache: {
+      executor: 'constant-arrival-rate',
+      rate: TARGET_RPS,
+      timeUnit: '1s',
+      duration: __ENV.CACHE_DURATION || '90s',
+      preAllocatedVUs: Number(__ENV.PREALLOCATED_VUS || 150),
+      maxVUs: Number(__ENV.MAX_VUS || 600),
+    },
+  },
   thresholds: {
     http_req_failed: ['rate<0.01'],
-    http_req_duration: ['p(95)<350'],
+    http_req_duration: ['p(99)<350'],
   },
 };
 
@@ -22,7 +28,8 @@ export function setup() {
 }
 
 export default function () {
-  ok(get(`/api/products/${PRODUCT_ID}/card`));
-  sleep(0.05);
+  const productId = skewedProductId();
+  const response = getFromAppPool(`/api/products/${productId}/card`);
+  ok(response);
+  jsonSatisfies(response, 'идентификатор карточки из кэша совпадает с запросом', (body) => body.id === productId);
 }
-

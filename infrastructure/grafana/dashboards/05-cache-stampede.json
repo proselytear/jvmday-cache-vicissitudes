@@ -1,38 +1,114 @@
 {
   "uid": "cache-stampede",
-  "title": "05 Cache Stampede",
+  "title": "05 Лавина запросов",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 3,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
-      "type": "timeseries",
-      "title": "Catalog loader invocations",
-      "datasource": {"type": "prometheus", "uid": "mimir"},
-      "targets": [{"expr": "sum(rate(cache_demo_cache_loader_invocations_total{cache_name=\"catalog-page\"}[1m]))"}],
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+      "type": "text",
+      "title": "Как сравнивать режимы защиты",
+      "options": {
+        "mode": "markdown",
+        "content": "Запустите `make demo-stampede-matrix`. Каждая линия помечена фактическим режимом. Лучший вариант удерживает число загрузчиков около одного на истекший ключ без роста p99, ошибок и Hikari pending. `sync=true` отдельно проверяется с обычной и блокирующей записью Redis; итоговый вариант использует собственную защиту на ключе."
+      },
+      "gridPos": {"h": 4, "w": 24, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "Catalog loader duration and HTTP p99",
+      "title": "1. Запуски загрузчика по режимам",
+      "description": "При одинаковом RPS чем меньше, тем лучше. Рост пропорционально параллелизму запросов означает лавину.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "ops", "decimals": 2, "custom": {"axisLabel": "загрузчики/с"}},
+        "overrides": []
+      },
       "targets": [
-        {"expr": "histogram_quantile(0.95, sum by (le) (rate(cache_demo_catalog_loader_duration_seconds_bucket[2m])))", "legendFormat": "loader p95"},
-        {"expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/catalog/pages/{page}\"}[2m])))", "legendFormat": "http p99"}
+        {
+          "expr": "sum by (scenario) (rate(cache_demo_cache_loader_invocations_total{cache_name=\"catalog-page\"}[30s]))",
+          "legendFormat": "{{scenario}}"
+        }
       ],
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4}
     },
     {
       "type": "timeseries",
-      "title": "DB pool pressure",
+      "title": "2. p95 загрузчика по режимам",
+      "description": "Показывает стоимость одной загрузки из БД. Сначала сопоставьте ее с числом запусков, затем оценивайте HTTP-задержку.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "ms", "decimals": 0, "custom": {"axisLabel": "загрузчик p95, мс"}},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le, scenario) (rate(cache_demo_catalog_loader_duration_seconds_bucket[30s])))",
+          "legendFormat": "{{scenario}}"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4}
+    },
+    {
+      "type": "timeseries",
+      "title": "3. HTTP p99 и 5xx по точкам",
+      "description": "Чем ниже p99, тем лучше; 5xx должны оставаться около нуля. Показаны обычная точка и точка матрицы синхронизации.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "ms", "decimals": 0, "custom": {"axisLabel": "p99, мс"}},
+        "overrides": [
+          {
+            "matcher": {"id": "byRegexp", "options": "/5xx/"},
+            "properties": [
+              {"id": "unit", "value": "reqps"},
+              {"id": "custom.axisPlacement", "value": "right"},
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "1000 * histogram_quantile(0.99, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri=~\"/api/catalog/pages/\\\\{page\\\\}|/api/catalog/experiments/\\\\{mode\\\\}/pages/\\\\{page\\\\}\"}[30s])))",
+          "legendFormat": "p99 {{uri}}"
+        },
+        {
+          "expr": "sum by (uri) (rate(http_server_requests_seconds_count{uri=~\"/api/catalog/pages/\\\\{page\\\\}|/api/catalog/experiments/\\\\{mode\\\\}/pages/\\\\{page\\\\}\",status=~\"5..\"}[30s]))",
+          "legendFormat": "5xx {{uri}}"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 12}
+    },
+    {
+      "type": "timeseries",
+      "title": "4. Давление на пул БД",
+      "description": "Ожидающие соединения показывают, что промахи встали в очередь за емкостью БД.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}"},
-        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}"}
+        {
+          "expr": "max_over_time(hikaricp_connections_active{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}[30s])",
+          "legendFormat": "занято {{instance}}"
+        },
+        {
+          "expr": "max_over_time(hikaricp_connections_pending{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}[30s])",
+          "legendFormat": "ожидают {{instance}}"
+        }
       ],
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8}
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 20}
+    },
+    {
+      "type": "timeseries",
+      "title": "5. Решения ограничителя загрузки",
+      "description": "Итоговая защита может отклонить запрос или вернуть ограниченно устаревшие данные вместо неограниченной нагрузки на БД.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {
+          "expr": "sum by (outcome) (rate(cache_demo_db_fallback_decisions_total{cache_name=\"catalog-page\"}[30s]))",
+          "legendFormat": "{{outcome}}"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 20}
     }
   ]
 }

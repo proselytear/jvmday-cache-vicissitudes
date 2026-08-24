@@ -1,22 +1,21 @@
 @startuml
-title Cold cache / Redis clear
-actor Clients
-participant App
+title Холодный кэш после очистки Redis
+actor "Клиенты" as Clients
+participant "Приложение" as App
 database Redis
 database PostgreSQL
 
-Clients -> App: steady read traffic
-App -> Redis: warm hits
+Clients -> App: постоянный поток чтения
+App -> Redis: попадания в прогретый кэш
 note over PostgreSQL
-DB load looks low.
+Нагрузка на БД выглядит низкой.
 end note
 
 Redis -> Redis: FLUSH / restart
-Clients -> App: same read traffic
-App -> Redis: misses
-App -> PostgreSQL: all reads rebuild cache
+Clients -> App: тот же поток чтения
+App -> Redis: промахи
+App -> PostgreSQL: чтения заново заполняют кэш
 note over PostgreSQL
-Hikari pending and p99 spike.
+Очередь Hikari и p99 резко растут.
 end note
 @enduml
-

@@ -1,22 +1,22 @@
 {
   "uid": "cache-key-security",
-  "title": "07 Cache Key Security",
+  "title": "07 Безопасность ключа кэша",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "Unauthorized cache hits",
+      "title": "Ответы из кэша без подходящего права",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [{"expr": "sum(increase(cache_demo_auth_mismatch_total[5m]))"}],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "403 and suspicious 200s",
+      "title": "403 и подозрительные 200",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
         {"expr": "sum(rate(http_server_requests_seconds_count{uri=\"/api/accounts/{accountId}\", status=\"403\"}[1m]))", "legendFormat": "403"},

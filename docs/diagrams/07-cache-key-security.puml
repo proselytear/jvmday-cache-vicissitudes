@@ -1,24 +1,23 @@
 @startuml
-title Cache key security bug
+title Ошибка ключа кэша и обход авторизации
 actor "user-a" as A
 actor "user-b" as B
-participant App
+participant "Приложение" as App
 database Redis
 database PostgreSQL
 
 A -> App: GET /accounts/{id}
-App -> PostgreSQL: check access user-a
-PostgreSQL --> App: allowed
+App -> PostgreSQL: проверка доступа user-a
+PostgreSQL --> App: доступ разрешен
 App -> Redis: SET account-view:{accountId}
 App --> A: AccountViewDto
 
 B -> App: GET /accounts/{id}
 App -> Redis: GET account-view:{accountId}
-Redis --> App: cached DTO
+Redis --> App: DTO из кэша
 note over App
-Authorization method body is skipped on cache hit
-in the unsafe design.
+При попадании в кэш опасная схема
+не выполняет проверку доступа.
 end note
-App --> B: leaked AccountViewDto
+App --> B: утечка AccountViewDto
 @enduml
-

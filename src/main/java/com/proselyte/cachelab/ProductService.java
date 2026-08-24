@@ -2,13 +2,15 @@ package com.proselyte.cachelab;
 
 import static net.logstash.logback.argument.StructuredArguments.kv;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import io.micrometer.core.instrument.Timer;
 import jakarta.transaction.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,6 +18,8 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 class ProductService {
@@ -28,11 +32,12 @@ class ProductService {
     private final ProductPriceRepository prices;
     private final ProductInventoryRepository inventory;
     private final CacheSupport cache;
+    private final ProductCardCacheService productCards;
+    private final CacheInvalidationOutboxService invalidationOutbox;
     private final DemoStateService state;
     private final DemoMetrics metrics;
-    private final DatabaseDelayService delays;
-    private final CacheConfiguration cacheConfiguration;
-    private final CacheLabProperties properties;
+    private final DbFallbackGuard dbFallbackGuard;
+    private final ObjectMapper legacyPayloadObjectMapper;
     private final Cache<String, Dtos.ProductCardCacheDto> localProductCards = Caffeine.newBuilder()
             .maximumSize(10_000)
             .expireAfterWrite(5, TimeUnit.MINUTES)
@@ -44,77 +49,118 @@ class ProductService {
             ProductPriceRepository prices,
             ProductInventoryRepository inventory,
             CacheSupport cache,
+            ProductCardCacheService productCards,
+            CacheInvalidationOutboxService invalidationOutbox,
             DemoStateService state,
             DemoMetrics metrics,
-            DatabaseDelayService delays,
-            CacheConfiguration cacheConfiguration,
-            CacheLabProperties properties
+            DbFallbackGuard dbFallbackGuard,
+            ObjectMapper legacyPayloadObjectMapper
     ) {
         this.products = products;
         this.prices = prices;
         this.inventory = inventory;
         this.cache = cache;
+        this.productCards = productCards;
+        this.invalidationOutbox = invalidationOutbox;
         this.state = state;
         this.metrics = metrics;
-        this.delays = delays;
-        this.cacheConfiguration = cacheConfiguration;
-        this.properties = properties;
+        this.dbFallbackGuard = dbFallbackGuard;
+        this.legacyPayloadObjectMapper = legacyPayloadObjectMapper;
     }
 
     Dtos.ProductCardDto getProductCard(UUID productId) {
+        if (!state.cacheEnabled()) {
+            return productCards.loadDirect(productId).toApi();
+        }
+        if (state.localCacheEnabled()) {
+            return getLocalProductCard(productId).toApi();
+        }
+        if (state.versionFenceEnabled()) {
+            return getVersionFencedProductCard(productId).toApi();
+        }
+        return productCards.getProductCard(productId).toApi();
+    }
+
+    private Dtos.ProductCardCacheDto getLocalProductCard(UUID productId) {
         String key = productId.toString();
-        if (state.localCacheEnabled()) {
-            Dtos.ProductCardCacheDto local = localProductCards.getIfPresent(key);
-            if (local != null) {
-                detectStale(productId, local.version(), true, "/api/products/{productId}/card");
-                return local.toApi();
-            }
+        Dtos.ProductCardCacheDto local = localProductCards.getIfPresent(key);
+        if (local != null) {
+            return local;
         }
-        if (state.cacheEnabled()) {
-            try {
-                Dtos.ProductCardCacheDto cached = cache.get(PRODUCT_CARD, key, Dtos.ProductCardCacheDto.class);
-                if (cached != null) {
-                    if (cached.schemaVersion() < 2) {
-                        throw new CacheDeserializationException(new IllegalStateException("Unsupported product-card cache schema v" + cached.schemaVersion()));
-                    }
-                    detectStale(productId, cached.version(), false, "/api/products/{productId}/card");
-                    if (state.localCacheEnabled()) {
-                        localProductCards.put(key, cached);
-                    }
-                    return cached.toApi();
+
+        Dtos.ProductCardCacheDto cached = readProductCardCache(key);
+        if (cached != null) {
+            localProductCards.put(key, cached);
+            return cached;
+        }
+
+        Dtos.ProductCardCacheDto loaded = productCards.loadForCacheMiss(productId);
+        cache.set(PRODUCT_CARD, key, loaded, state.productCardTtl());
+        localProductCards.put(key, loaded);
+        return loaded;
+    }
+
+    private Dtos.ProductCardCacheDto getVersionFencedProductCard(UUID productId) {
+        String key = productId.toString();
+        Dtos.ProductCardCacheDto cached = readProductCardCache(key);
+        if (cached != null) {
+            return cached;
+        }
+
+        Dtos.ProductCardCacheDto loaded = productCards.loadForCacheMiss(productId);
+        cache.setVersionFenced(
+                PRODUCT_CARD,
+                key,
+                loaded,
+                loaded.version(),
+                state.productCardTtl()
+        );
+        return loaded;
+    }
+
+    private Dtos.ProductCardCacheDto readProductCardCache(String key) {
+        try {
+            Dtos.ProductCardCacheDto cached = cache.get(PRODUCT_CARD, key, Dtos.ProductCardCacheDto.class);
+            if (cached != null) {
+                if (cached.schemaVersion() < 2) {
+                    throw new CacheDeserializationException(new IllegalStateException(
+                            "Unsupported product-card cache schema v" + cached.schemaVersion()
+                    ));
                 }
-            } catch (CacheDeserializationException ex) {
-                metrics.deserializationError();
-                metrics.dbFallback(PRODUCT_CARD, "serialization");
-                log.warn("cache_deserialization_failed {} {}",
-                        kv("event", "cache_deserialization_failed"),
-                        kv("cacheName", PRODUCT_CARD),
-                        ex);
+                return cached;
             }
+        } catch (CacheDeserializationException ex) {
+            metrics.deserializationError();
+            metrics.dbFallback(PRODUCT_CARD, "serialization");
+            log.warn("cache_deserialization_failed {} {}",
+                    kv("event", "cache_deserialization_failed"),
+                    kv("cacheName", PRODUCT_CARD),
+                    ex);
         }
-        metrics.coldCacheRebuild(PRODUCT_CARD);
-        Dtos.ProductCardCacheDto loaded = loadProductCard(productId);
-        if (state.cacheEnabled()) {
-            cache.set(PRODUCT_CARD, key, loaded, cacheConfiguration.jittered(state.productCardTtl(), properties));
-        }
-        if (state.localCacheEnabled()) {
-            localProductCards.put(key, loaded);
-        }
-        return loaded.toApi();
+        return null;
     }
 
     @Transactional
     Dtos.ProductDto createProduct(Dtos.CreateProductRequest request) {
+        String sku = normalizeSku(request.sku());
         Product product = new Product(
                 UUID.randomUUID(),
-                request.sku(),
-                request.name() == null ? request.sku() : request.name(),
+                sku,
+                request.name() == null ? sku : request.name().strip(),
                 request.description() == null ? "Created during demo" : request.description(),
                 request.price() == null ? BigDecimal.TEN : request.price()
         );
         Product saved = products.save(product);
         prices.save(new ProductPrice(saved.id, saved.price));
         inventory.save(new ProductInventory(saved.id));
+        if (state.negativeCacheInvalidationOnCreate()) {
+            UUID outboxId = invalidationOutbox.enqueue(
+                    PRODUCT_BY_SKU,
+                    saved.sku,
+                    null
+            );
+            afterCommit(() -> invalidationOutbox.processNow(outboxId));
+        }
         return toDto(saved);
     }
 
@@ -122,28 +168,41 @@ class ProductService {
     Dtos.ProductDto updateProduct(UUID productId, Dtos.UpdateProductRequest request) {
         Product product = products.findById(productId).orElseThrow(ProductNotFoundException::new);
         product.update(request);
-        Product saved = products.save(product);
+        Product saved = products.saveAndFlush(product);
         if (state.evictOnProductUpdate()) {
-            try {
-                cache.evict(PRODUCT_CARD, productId.toString());
-                metrics.invalidationLag(Duration.between(saved.updatedAt, Instant.now()).abs());
-            } catch (CacheEvictionFailedException ex) {
-                log.warn("cache_eviction_failed {} {} {}",
-                        kv("event", "cache_eviction_failed"),
-                        kv("productId", productId),
-                        kv("cacheName", PRODUCT_CARD),
-                        ex);
-            }
+            UUID outboxId = invalidationOutbox.enqueueProductCard(
+                    productId,
+                    saved.version,
+                    state.versionFenceEnabled()
+            );
+            afterCommit(() -> {
+                try {
+                    if (state.invalidationFailure()) {
+                        metrics.cacheEvictionError(PRODUCT_CARD);
+                        throw new CacheEvictionFailedException("Demo invalidation failure is enabled");
+                    }
+                    productCards.evictAfterCommit(productId);
+                } catch (CacheEvictionFailedException ex) {
+                    log.warn("cache_eviction_failed {} {} {}",
+                            kv("event", "cache_eviction_failed"),
+                            kv("productId", productId),
+                            kv("cacheName", PRODUCT_CARD),
+                            ex);
+                }
+                if (invalidationOutbox.processNow(outboxId)) {
+                    metrics.invalidationLag(Duration.between(saved.updatedAt, Instant.now()).abs());
+                }
+            });
         }
         return toDto(saved);
     }
 
     Dtos.ProductDto findBySku(String sku) {
-        String key = sku.toLowerCase();
+        String key = normalizeSku(sku);
         String raw = state.cacheEnabled() ? cache.getRaw(PRODUCT_BY_SKU, key) : null;
         if (NOT_FOUND.equals(raw)) {
             metrics.negativeCacheHit();
-            if (products.findBySku(sku).isPresent()) {
+            if (!state.negativeCacheInvalidationOnCreate() && products.findBySku(key).isPresent()) {
                 metrics.notFoundAfterCreate();
             }
             throw new ProductNotFoundException();
@@ -155,7 +214,9 @@ class ProductService {
                 metrics.dbFallback(PRODUCT_BY_SKU, "deserialization");
             }
         }
-        Optional<Product> found = products.findBySku(sku);
+        Optional<Product> found = state.cacheEnabled() && state.controlledDbFallback()
+                ? dbFallbackGuard.execute(PRODUCT_BY_SKU, () -> products.findBySku(key))
+                : products.findBySku(key);
         if (found.isEmpty()) {
             if (state.negativeCachingEnabled()) {
                 cache.setRaw(PRODUCT_BY_SKU, key, NOT_FOUND, state.productBySkuTtl());
@@ -169,10 +230,19 @@ class ProductService {
 
     void writeLegacyProductCard(UUID productId) {
         Product product = products.findById(productId).orElseThrow(ProductNotFoundException::new);
-        String legacyJson = """
-                {"schemaVersion":1,"id":"%s","sku":"%s","name":"%s","state":"ACTIVE","version":%d}
-                """.formatted(product.id, product.sku, product.name, product.version);
-        cache.setRaw(PRODUCT_CARD, productId.toString(), legacyJson, state.productCardTtl());
+        try {
+            String legacyJson = legacyPayloadObjectMapper.writeValueAsString(Map.of(
+                    "schemaVersion", 1,
+                    "id", product.id,
+                    "sku", product.sku,
+                    "name", product.name,
+                    "state", product.status,
+                    "version", product.version
+            ));
+            cache.setRaw(PRODUCT_CARD, productId.toString(), legacyJson, state.productCardTtl());
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("Could not serialize legacy product-card payload", ex);
+        }
     }
 
     Dtos.StaleCheckDto checkStale(UUID productId) {
@@ -194,6 +264,27 @@ class ProductService {
         }
     }
 
+    Dtos.StaleCheckDto checkLocalStale(UUID productId) {
+        Dtos.ProductCardCacheDto cached = localProductCards.getIfPresent(productId.toString());
+        Long dbVersion = findVersion(productId);
+        boolean stale = cached != null && dbVersion != null && cached.version() < dbVersion;
+        if (stale) {
+            metrics.localCacheStaleRead();
+            log.warn("local_cache_stale_read_detected {} {} {} {} {}",
+                    kv("event", "local_cache_stale_read_detected"),
+                    kv("productId", productId),
+                    kv("cacheVersion", cached.version()),
+                    kv("dbVersion", dbVersion),
+                    kv("cacheName", "product-card-local"));
+        }
+        return new Dtos.StaleCheckDto(
+                productId,
+                stale,
+                cached == null ? null : cached.version(),
+                dbVersion
+        );
+    }
+
     Map<String, Object> localCacheState() {
         return cache.localSnapshot(localProductCards.asMap());
     }
@@ -202,44 +293,44 @@ class ProductService {
         localProductCards.invalidateAll();
     }
 
-    private Dtos.ProductCardCacheDto loadProductCard(UUID productId) {
-        Timer.Sample sample = metrics.start();
-        metrics.loaderInvocation(PRODUCT_CARD, "product-card");
-        delays.delayInJdbcPath(state.productCardDbDelayMs());
-        Product product = products.findById(productId).orElseThrow(ProductNotFoundException::new);
-        metrics.productCardDbLoad(sample);
-        return new Dtos.ProductCardCacheDto(
-                product.id,
-                product.sku,
-                product.name,
-                product.description,
-                product.price,
-                product.status,
-                product.version,
-                product.updatedAt,
-                2
-        );
-    }
-
-    private void detectStale(UUID productId, long cacheVersion, boolean local, String endpoint) {
-        Long dbVersion = findVersion(productId);
-        if (dbVersion != null && cacheVersion < dbVersion) {
-            if (local) {
-                metrics.localCacheStaleRead();
-            } else {
-                metrics.staleRead(PRODUCT_CARD, endpoint);
-            }
-            log.warn("cache_stale_read_detected {} {} {} {} {}",
-                    kv("event", local ? "local_cache_stale_read_detected" : "cache_stale_read_detected"),
-                    kv("productId", productId),
-                    kv("cacheVersion", cacheVersion),
-                    kv("dbVersion", dbVersion),
-                    kv("cacheName", local ? "product-card-local" : PRODUCT_CARD));
+    Map<String, Object> prewarmProductCards(int requestedCount) {
+        int count = Math.max(1, Math.min(requestedCount, 1000));
+        Instant started = Instant.now();
+        for (int index = 1; index <= count; index++) {
+            UUID productId = UUID.fromString(
+                    "00000000-0000-0000-0000-" + String.format("%012d", index)
+            );
+            getProductCard(productId);
         }
+        return Map.of(
+                "cacheName", PRODUCT_CARD,
+                "warmed", count,
+                "durationMs", Duration.between(started, Instant.now()).toMillis()
+        );
     }
 
     private Long findVersion(UUID productId) {
         return products.findById(productId).map(product -> product.version).orElse(null);
+    }
+
+    private String normalizeSku(String sku) {
+        if (sku == null || sku.isBlank()) {
+            throw new IllegalArgumentException("SKU must not be blank");
+        }
+        return sku.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     private Dtos.ProductDto toDto(Product product) {

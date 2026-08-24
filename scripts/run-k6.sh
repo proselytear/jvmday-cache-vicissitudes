@@ -1,15 +1,92 @@
 #!/usr/bin/env sh
 set -eu
 
-SCRIPT="${1:?usage: scripts/run-k6.sh load/k6/<script>.js}"
+SCRIPT="${1:?использование: scripts/run-k6.sh load/k6/<script>.js}"
 shift || true
 
 CASE_SCRIPT="${SCRIPT#load/k6/}"
+HOST_BASE_URL="${BASE_URL:-http://localhost:8080}"
 BASE_URL="${K6_BASE_URL:-${BASE_URL:-http://app:8080}}"
+DC="${DC:-docker compose}"
+COMPOSE_IGNORE_ORPHANS="${COMPOSE_IGNORE_ORPHANS:-true}"
+export COMPOSE_IGNORE_ORPHANS
 
-docker compose run --rm \
+wait_for_app() {
+  base_url="$1"
+  attempt=1
+  until curl -fsS --max-time 2 "$base_url/api/admin/demo/state" >/dev/null 2>&1; do
+    if [ "$attempt" -ge "${HEALTH_RETRIES:-60}" ]; then
+      printf "Приложение не перешло в состояние готовности: %s\n" "$base_url" >&2
+      exit 1
+    fi
+    sleep "${HEALTH_SLEEP_SECONDS:-2}"
+    attempt=$((attempt + 1))
+  done
+}
+
+wait_for_app "$HOST_BASE_URL"
+if [ "${USE_APP_POOL:-false}" = "true" ]; then
+  wait_for_app "${HOST_APP_B_URL:-http://localhost:${HOST_APP_B_PORT:-8082}}"
+fi
+
+# DC намеренно раскрывается в несколько аргументов, чтобы принимать значения
+# вида "docker compose -f docker-compose.two-pods.yml".
+# shellcheck disable=SC2086
+$DC run --rm \
   -e BASE_URL="$BASE_URL" \
   -e APP_A_URL="${APP_A_URL:-http://app-a:8080}" \
   -e APP_B_URL="${APP_B_URL:-http://app-b:8080}" \
+  -e USE_APP_POOL="${USE_APP_POOL:-false}" \
+  -e TARGET_RPS="${TARGET_RPS:-200}" \
+  -e BASELINE_DURATION="${BASELINE_DURATION:-}" \
+  -e BASELINE_DB_DELAY_MS="${BASELINE_DB_DELAY_MS:-}" \
+  -e CACHE_DURATION="${CACHE_DURATION:-}" \
+  -e BEFORE_DURATION="${BEFORE_DURATION:-}" \
+  -e AFTER_DURATION="${AFTER_DURATION:-}" \
+  -e SWITCH_AT="${SWITCH_AT:-}" \
+  -e AFTER_START="${AFTER_START:-}" \
+  -e PREWARM_COUNT="${PREWARM_COUNT:-100}" \
+  -e STAMPEDE_WAIT_SECONDS="${STAMPEDE_WAIT_SECONDS:-}" \
+  -e STAMPEDE_METRIC_PRIME_WAIT_SECONDS="${STAMPEDE_METRIC_PRIME_WAIT_SECONDS:-}" \
+  -e STAMPEDE_MODE="${STAMPEDE_MODE:-}" \
+  -e STAMPEDE_RPS="${STAMPEDE_RPS:-}" \
+  -e STAMPEDE_DURATION="${STAMPEDE_DURATION:-}" \
+  -e STALE_DURATION="${STALE_DURATION:-}" \
+  -e STALE_FIXED_DURATION="${STALE_FIXED_DURATION:-}" \
+  -e STALE_FIXED_VUS="${STALE_FIXED_VUS:-}" \
+  -e INVALIDATION_DURATION="${INVALIDATION_DURATION:-}" \
+  -e INVALIDATION_VUS="${INVALIDATION_VUS:-}" \
+  -e SECURITY_DURATION="${SECURITY_DURATION:-}" \
+  -e LOCAL_CACHE_DURATION="${LOCAL_CACHE_DURATION:-}" \
+  -e SERIALIZATION_DURATION="${SERIALIZATION_DURATION:-}" \
+  -e COLD_CACHE_RPS="${COLD_CACHE_RPS:-}" \
+  -e COLD_CACHE_KEY_COUNT="${COLD_CACHE_KEY_COUNT:-}" \
+  -e COLD_CACHE_DB_DELAY_MS="${COLD_CACHE_DB_DELAY_MS:-}" \
+  -e WARM_PHASE_DURATION="${WARM_PHASE_DURATION:-}" \
+  -e CLEAR_AT="${CLEAR_AT:-}" \
+  -e COLD_PHASE_START="${COLD_PHASE_START:-}" \
+  -e COLD_PHASE_DURATION="${COLD_PHASE_DURATION:-}" \
+  -e DB_DEGRADATION_RPS="${DB_DEGRADATION_RPS:-}" \
+  -e DB_DEGRADATION_KEY_COUNT="${DB_DEGRADATION_KEY_COUNT:-}" \
+  -e DB_DEGRADATION_DELAY_MS="${DB_DEGRADATION_DELAY_MS:-}" \
+  -e DB_DEGRADATION_MIN_PROBE_MS="${DB_DEGRADATION_MIN_PROBE_MS:-}" \
+  -e CONTROLLED_FALLBACK_RPS="${CONTROLLED_FALLBACK_RPS:-}" \
+  -e CONTROLLED_FALLBACK_KEY_COUNT="${CONTROLLED_FALLBACK_KEY_COUNT:-}" \
+  -e CONTROLLED_FALLBACK_DB_DELAY_MS="${CONTROLLED_FALLBACK_DB_DELAY_MS:-}" \
+  -e CONTROLLED_FALLBACK_DURATION="${CONTROLLED_FALLBACK_DURATION:-}" \
+  -e STALE_FALLBACK_RPS="${STALE_FALLBACK_RPS:-}" \
+  -e STALE_FALLBACK_KEY_COUNT="${STALE_FALLBACK_KEY_COUNT:-}" \
+  -e STALE_FALLBACK_DB_DELAY_MS="${STALE_FALLBACK_DB_DELAY_MS:-}" \
+  -e STALE_FALLBACK_DURATION="${STALE_FALLBACK_DURATION:-}" \
+  -e HIDDEN_PHASE_DURATION="${HIDDEN_PHASE_DURATION:-}" \
+  -e DB_DEGRADATION_CLEAR_AT="${DB_DEGRADATION_CLEAR_AT:-}" \
+  -e EXPOSED_PHASE_START="${EXPOSED_PHASE_START:-}" \
+  -e EXPOSED_PHASE_DURATION="${EXPOSED_PHASE_DURATION:-}" \
+  -e OUTAGE_FAIL_OPEN_RPS="${OUTAGE_FAIL_OPEN_RPS:-}" \
+  -e OUTAGE_FAIL_CLOSED_RPS="${OUTAGE_FAIL_CLOSED_RPS:-}" \
+  -e OUTAGE_FAIL_OPEN_DURATION="${OUTAGE_FAIL_OPEN_DURATION:-}" \
+  -e OUTAGE_FAIL_CLOSED_SWITCH_AT="${OUTAGE_FAIL_CLOSED_SWITCH_AT:-}" \
+  -e OUTAGE_FAIL_CLOSED_START="${OUTAGE_FAIL_CLOSED_START:-}" \
+  -e OUTAGE_FAIL_CLOSED_DURATION="${OUTAGE_FAIL_CLOSED_DURATION:-}" \
+  -e SKIP_OUTAGE_SETUP="${SKIP_OUTAGE_SETUP:-false}" \
   k6 run "/scripts/$CASE_SCRIPT" "$@"
-

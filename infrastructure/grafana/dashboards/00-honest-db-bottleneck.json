@@ -1,0 +1,330 @@
+{
+  "uid": "cache-honest-db-bottleneck",
+  "title": "00 Акт 1: честное узкое место в БД",
+  "schemaVersion": 39,
+  "version": 4,
+  "refresh": "5s",
+  "tags": ["cache-lab", "act-1", "screenshot"],
+  "time": {"from": "now-10m", "to": "now"},
+  "panels": [
+    {
+      "type": "text",
+      "title": "Слайд 12: без кэша, узкое место в БД",
+      "options": {
+        "mode": "markdown",
+        "content": "Сценарий `00-baseline-no-cache`: p95/p99 и давление на Hikari растут, почти 100% чтений доходят до БД, кэш остается выключенным, а доля 5xx остается низкой."
+      },
+      "gridPos": {"h": 3, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "stat",
+      "title": "HTTP p95",
+      "description": "p95 карточки товара за последнюю минуту. Чем ниже, тем лучше.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 150},
+              {"color": "red", "value": 400}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[1m])))",
+          "legendFormat": "p95"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 0, "y": 3}
+    },
+    {
+      "type": "stat",
+      "title": "HTTP p99",
+      "description": "Хвостовая задержка карточки товара за последнюю минуту. Чем ниже, тем лучше.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 300},
+              {"color": "red", "value": 800}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[1m])))",
+          "legendFormat": "p99"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 6, "y": 3}
+    },
+    {
+      "type": "stat",
+      "title": "Загрузки из БД/с",
+      "description": "Без кэша частота загрузок повторяет поток чтения и не приближается к нулю.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 50},
+              {"color": "red", "value": 150}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(cache_demo_product_card_db_load_duration_seconds_count[1m]))",
+          "legendFormat": "загрузки БД/с"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 12, "y": 3}
+    },
+    {
+      "type": "stat",
+      "title": "Hikari: занято / максимум",
+      "description": "Заполнение пула на работающих экземплярах приложения.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 70},
+              {"color": "red", "value": 90}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "100 * sum(hikaricp_connections_active{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}) / clamp_min(sum(hikaricp_connections_max{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}), 1)",
+          "legendFormat": "заполнение пула"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 18, "y": 3}
+    },
+    {
+      "type": "stat",
+      "title": "Hikari: ожидают",
+      "description": "Запросы ждут соединение с БД. Ноль означает отсутствие очереди.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 1},
+              {"color": "red", "value": 10}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "sum(hikaricp_connections_pending{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"})",
+          "legendFormat": "ожидают"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 0, "y": 10}
+    },
+    {
+      "type": "stat",
+      "title": "Состояние кэша",
+      "description": "В исходной фазе значение должно оставаться равным нулю.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {"text": "CACHE OFF", "color": "green"},
+                "1": {"text": "CACHE ON", "color": "red"}
+              }
+            }
+          ],
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "red", "value": 1}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "max(cache_demo_phase{instance=~\"app(-[ab])?\"})",
+          "legendFormat": "фаза"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 6, "y": 10}
+    },
+    {
+      "type": "stat",
+      "title": "Чтения через БД",
+      "description": "Число загрузок, деленное на число запросов. Значение около 100% подтверждает, что каждое чтение доходит до PostgreSQL.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 50},
+              {"color": "red", "value": 90}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "clamp_max(100 * sum(rate(cache_demo_product_card_db_load_duration_seconds_count[1m])) / clamp_min(sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\"}[1m])), 0.001), 100)",
+          "legendFormat": "через БД"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 12, "y": 10}
+    },
+    {
+      "type": "stat",
+      "title": "Доля ошибок 5xx",
+      "description": "Узкое место видно лучше всего, когда задержка и очередь уже растут, а ошибки еще не преобладают.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 2,
+          "color": {"mode": "thresholds"},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "orange", "value": 1},
+              {"color": "red", "value": 5}
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {"calcs": ["lastNotNull"], "values": false},
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      },
+      "targets": [
+        {
+          "expr": "100 * (sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\",status=~\"5..\"}[1m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\"}[1m])), 0.001)",
+          "legendFormat": "доля 5xx"
+        }
+      ],
+      "gridPos": {"h": 7, "w": 6, "x": 18, "y": 10}
+    }
+  ]
+}

@@ -1,39 +1,189 @@
 {
   "uid": "cache-baseline-redis",
-  "title": "02 Baseline vs Redis",
+  "title": "02 ДО и ПОСЛЕ: без кэша и с Redis",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 5,
   "refresh": "5s",
   "tags": ["cache-lab"],
-  "time": {"from": "now-30m", "to": "now"},
+  "time": {"from": "now-15m", "to": "now"},
   "panels": [
     {
-      "type": "timeseries",
-      "title": "Product-card p95 latency",
-      "datasource": {"type": "prometheus", "uid": "mimir"},
-      "targets": [{"expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[2m])))"}],
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+      "type": "text",
+      "title": "Условия сравнения",
+      "options": {
+        "mode": "markdown",
+        "content": "В обеих фазах совпадают HTTP-точка, распределение ключей и целевой RPS.\n\n- **Красная фаза ДО**: кэш выключен, каждый запрос запускает загрузчик БД.\n- **Зеленая фаза ПОСЛЕ**: Redis включен, 100 популярных ключей прогреты.\n- Улучшение подтверждено, если p95/p99 и работа БД снизились, доля попаданий выросла, а 5xx не стало больше."
+      },
+      "gridPos": {"h": 4, "w": 24, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "Product-card DB loader",
+      "title": "1. p95/p99 карточки товара: ДО и ПОСЛЕ",
+      "description": "Чем ниже, тем лучше. Красная и оранжевая линии относятся к выключенному кэшу, зеленые линии к Redis. Сравнивайте одинаковые процентили.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "custom": {"axisLabel": "задержка, мс"}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "ДО p99 (без кэша)"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "ДО p95 (без кэша)"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "ПОСЛЕ p99 (Redis)"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "ПОСЛЕ p95 (Redis)"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "semi-dark-green"}}]
+          }
+        ]
+      },
       "targets": [
-        {"expr": "sum(rate(cache_demo_product_card_db_load_duration_seconds_count[1m]))", "legendFormat": "loads/sec"},
-        {"expr": "histogram_quantile(0.95, sum by (le) (rate(cache_demo_product_card_db_load_duration_seconds_bucket[2m])))", "legendFormat": "db load p95"}
+        {
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))) and on() (max(cache_demo_phase{instance=~\"app(-[ab])?\"}) == 0)",
+          "legendFormat": "ДО p99 (без кэша)"
+        },
+        {
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))) and on() (max(cache_demo_phase{instance=~\"app(-[ab])?\"}) == 0)",
+          "legendFormat": "ДО p95 (без кэша)"
+        },
+        {
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))) and on() (max(cache_demo_phase{instance=~\"app(-[ab])?\"}) == 1)",
+          "legendFormat": "ПОСЛЕ p99 (Redis)"
+        },
+        {
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))) and on() (max(cache_demo_phase{instance=~\"app(-[ab])?\"}) == 1)",
+          "legendFormat": "ПОСЛЕ p95 (Redis)"
+        }
       ],
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4}
     },
     {
       "type": "timeseries",
-      "title": "DB pressure",
+      "title": "2. Работа БД: загрузки ДО -> около нуля ПОСЛЕ",
+      "description": "После прогрева чем ниже, тем лучше. Холодный кэш требует загрузки из PostgreSQL, а прогретый Redis должен приблизить линию к нулю.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "decimals": 1,
+          "custom": {"axisLabel": "загрузки БД/с"}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "ДО: загрузки БД/с"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "ПОСЛЕ: загрузки БД/с"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]
+          }
+        ]
+      },
       "targets": [
-        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari active"},
-        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari pending"},
-        {"expr": "sum(rate(pg_stat_database_xact_commit{datname=\"cachelab\"}[1m]))", "legendFormat": "pg commits/sec"}
+        {
+          "expr": "sum(rate(cache_demo_product_card_db_load_duration_seconds_count[30s])) and on() (max(cache_demo_phase{instance=~\"app(-[ab])?\"}) == 0)",
+          "legendFormat": "ДО: загрузки БД/с"
+        },
+        {
+          "expr": "sum(rate(cache_demo_product_card_db_load_duration_seconds_count[30s])) and on() (max(cache_demo_phase{instance=~\"app(-[ab])?\"}) == 1)",
+          "legendFormat": "ПОСЛЕ: загрузки БД/с"
+        }
       ],
-      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8}
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4}
+    },
+    {
+      "type": "timeseries",
+      "title": "3. Результат кэша ПОСЛЕ: доля попаданий",
+      "description": "Чем выше доля попаданий, тем лучше. При переключении доля промахов может кратко вырасти, а после прогрева должна приблизиться к нулю.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "custom": {"axisLabel": "результаты кэша, %"}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "доля попаданий"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "доля промахов"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "orange"}}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(cache_gets_total{cache=\"product-card\",result=\"hit\"}[30s])) / clamp_min(sum(rate(cache_gets_total{cache=\"product-card\",result=~\"hit|miss\"}[30s])), 0.001)",
+          "legendFormat": "доля попаданий"
+        },
+        {
+          "expr": "100 * sum(rate(cache_gets_total{cache=\"product-card\",result=\"miss\"}[30s])) / clamp_min(sum(rate(cache_gets_total{cache=\"product-card\",result=~\"hit|miss\"}[30s])), 0.001)",
+          "legendFormat": "доля промахов"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 12}
+    },
+    {
+      "type": "timeseries",
+      "title": "4. Нагрузка и ошибки: контроль сравнимости",
+      "description": "В обеих фазах нагрузка должна оставаться около 500 запросов/с, а 5xx около нуля. Иначе сравнение задержки некорректно.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 0,
+          "custom": {"axisLabel": "запросы/с"}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "ответы 5xx/с"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\"}[30s]))",
+          "legendFormat": "все запросы карточки/с"
+        },
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\",status=~\"5..\"}[30s]))",
+          "legendFormat": "ответы 5xx/с"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 12}
+    },
+    {
+      "type": "timeseries",
+      "title": "5. Давление на БД: вспомогательная проверка",
+      "description": "Используйте как дополнительный сигнал. Коммиты PostgreSQL включают управляющие запросы сброса и прогрева, поэтому основной показатель находится на панели загрузчика БД.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "custom": {"axisLabel": "соединения / транзакции/с"}
+        },
+        "overrides": []
+      },
+      "targets": [
+        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}", "legendFormat": "Hikari: занято"},
+        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}", "legendFormat": "Hikari: ожидают"},
+        {"expr": "sum(rate(pg_stat_database_xact_commit{datname=\"cachelab\"}[30s]))", "legendFormat": "коммиты PostgreSQL/с"}
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 20}
     }
   ]
 }

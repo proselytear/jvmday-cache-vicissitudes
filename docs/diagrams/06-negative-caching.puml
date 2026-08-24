@@ -1,22 +1,21 @@
 @startuml
-title Negative caching false 404
-actor Client
-participant App
+title Ложный 404 из отрицательного кэша
+actor "Клиент" as Client
+participant "Приложение" as App
 database Redis
 database PostgreSQL
 
 Client -> App: GET /products/by-sku/new
-App -> PostgreSQL: find sku
-PostgreSQL --> App: empty
+App -> PostgreSQL: поиск SKU
+PostgreSQL --> App: не найдено
 App -> Redis: SET product-by-sku:new = NOT_FOUND
 App --> Client: 404
 
 Client -> App: POST /products sku=new
-App -> PostgreSQL: insert product
-PostgreSQL --> App: ok
+App -> PostgreSQL: создание товара
+PostgreSQL --> App: успешно
 
 Client -> App: GET /products/by-sku/new
 App -> Redis: NOT_FOUND
-App --> Client: false 404
+App --> Client: ложный 404
 @enduml
-

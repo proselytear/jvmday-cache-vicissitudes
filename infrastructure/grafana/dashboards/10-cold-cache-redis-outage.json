@@ -1,42 +1,52 @@
 {
   "uid": "cache-cold-outage",
-  "title": "10 Cold Cache / Redis Outage",
+  "title": "10 Холодный кэш и отказ Redis",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 3,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "Cold cache rebuilds and Redis fallback",
+      "title": "Загрузки холодного кэша и отказ Redis",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "sum(rate(cache_demo_cold_cache_rebuilds_total[1m]))", "legendFormat": "cold rebuilds/sec"},
-        {"expr": "sum(rate(cache_demo_redis_outage_fallback_total[1m]))", "legendFormat": "redis fallback/sec"}
+        {"expr": "sum(rate(cache_demo_cold_cache_rebuilds_total[1m]))", "legendFormat": "загрузки холодного кэша/с"},
+        {"expr": "sum(rate(cache_demo_redis_outage_fallback_total[1m]))", "legendFormat": "резервные загрузки/с"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "Redis availability signals",
+      "title": "Сигналы доступности Redis",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "redis_up", "legendFormat": "redis exporter up"},
-        {"expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "redis ops/sec"},
-        {"expr": "redis_connected_clients", "legendFormat": "redis clients"}
+        {"expr": "redis_up", "legendFormat": "экспортер Redis доступен"},
+        {"expr": "rate(redis_commands_processed_total[1m])", "legendFormat": "операции Redis/с"},
+        {"expr": "redis_connected_clients", "legendFormat": "клиенты Redis"},
+        {"expr": "cache_demo_redis_circuit_open", "legendFormat": "автоматический выключатель GET: {{instance}}"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
     },
     {
       "type": "timeseries",
-      "title": "DB collapse indicators",
+      "title": "Признаки перегрузки БД",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari pending"},
-        {"expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[2m])))", "legendFormat": "http p99"}
+        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "Hikari: ожидают"},
+        {"expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[2m])))", "legendFormat": "HTTP p99"}
       ],
       "gridPos": {"h": 8, "w": 24, "x": 0, "y": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Ошибки операций кэша по политике",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {"expr": "sum by (scenario, cache_name) (rate(cache_demo_cache_operation_errors_total[1m]))", "legendFormat": "{{scenario}} {{cache_name}}"}
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16}
     }
   ]
 }

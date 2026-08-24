@@ -1,0 +1,147 @@
+{
+  "uid": "cache-hidden-db-degradation",
+  "title": "13 Скрытая деградация БД",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "5s",
+  "tags": ["cache-lab", "act-7"],
+  "time": {"from": "now-15m", "to": "now"},
+  "panels": [
+    {
+      "type": "text",
+      "title": "Кэш скрывает медленную БД до очистки",
+      "options": {
+        "mode": "markdown",
+        "content": "Запустите `make demo-db-degradation`.\n\n- **ДО ОЧИСТКИ**: p99 товара низкая, но прямая проверка БД уже медленная.\n- **ОЧИСТКА КЭША**: желтый маркер обозначает однократную управляемую очистку.\n- **ПОСЛЕ ОЧИСТКИ**: растут p99 товара, загрузчики БД, давление на Hikari и возможные 5xx."
+      },
+      "gridPos": {"h": 5, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "timeseries",
+      "title": "1. Пользовательская p99 и прямая p95 БД",
+      "description": "До очистки пользовательская задержка остается низкой при медленной прямой проверке БД. После очистки задержка пользователя отражает состояние БД.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "custom": {"axisLabel": "задержка, мс"}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "карточка товара p99"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "green"}}]
+          },
+          {
+            "matcher": {"id": "byName", "options": "прямая проверка БД p95"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))",
+          "legendFormat": "карточка товара p99"
+        },
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(cache_demo_db_probe_duration_seconds_bucket[30s])))",
+          "legendFormat": "прямая проверка БД p95"
+        }
+      ],
+      "gridPos": {"h": 9, "w": 16, "x": 0, "y": 5}
+    },
+    {
+      "type": "timeseries",
+      "title": "2. Маркер очистки и загрузки из БД",
+      "description": "Желтый маркер разделяет фазы. До него загрузки из БД близки к нулю, после него растут.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "ops", "decimals": 1, "custom": {"axisLabel": "события/с"}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "ОЧИСТКА КЭША"},
+            "properties": [
+              {"id": "color", "value": {"mode": "fixed", "fixedColor": "yellow"}},
+              {"id": "custom.lineWidth", "value": 4}
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(cache_demo_cache_clear_total[15s]))",
+          "legendFormat": "ОЧИСТКА КЭША"
+        },
+        {
+          "expr": "sum(rate(cache_demo_product_card_db_load_duration_seconds_count[30s]))",
+          "legendFormat": "загрузки товара из БД/с"
+        }
+      ],
+      "gridPos": {"h": 9, "w": 8, "x": 16, "y": 5}
+    },
+    {
+      "type": "timeseries",
+      "title": "3. Сравнимая нагрузка и проявившиеся ошибки",
+      "description": "RPS должен оставаться сравнимым по обе стороны очистки. Рост 5xx относится к фазе проявившейся деградации.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "reqps", "decimals": 0, "custom": {"axisLabel": "запросы/с"}},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "5xx/с"},
+            "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\"}[30s]))",
+          "legendFormat": "запросы товара/с"
+        },
+        {
+          "expr": "sum(rate(http_server_requests_seconds_count{uri=\"/api/products/{productId}/card\",status=~\"5..\"}[30s]))",
+          "legendFormat": "5xx/с"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 14}
+    },
+    {
+      "type": "timeseries",
+      "title": "4. Давление на Hikari",
+      "description": "Число занятых соединений около предела и ожидающие выше нуля показывают очередь за соединениями БД.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "targets": [
+        {
+          "expr": "max_over_time(hikaricp_connections_active{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}[30s])",
+          "legendFormat": "занято {{instance}}"
+        },
+        {
+          "expr": "max_over_time(hikaricp_connections_pending{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}[30s])",
+          "legendFormat": "ожидают {{instance}}"
+        },
+        {
+          "expr": "hikaricp_connections_max{application=\"cache-vicissitudes-lab\",instance=~\"app(-[ab])?\"}",
+          "legendFormat": "максимум {{instance}}"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14}
+    },
+    {
+      "type": "timeseries",
+      "title": "5. p95 загрузки товара из БД",
+      "description": "Метрика измеряет сам загрузчик и подтверждает прямую проверку независимо от HTTP-задержки.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {"unit": "ms", "decimals": 0, "custom": {"axisLabel": "загрузка БД p95, мс"}},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(cache_demo_product_card_db_load_duration_seconds_bucket[30s])))",
+          "legendFormat": "загрузка товара из БД p95"
+        }
+      ],
+      "gridPos": {"h": 8, "w": 24, "x": 0, "y": 22}
+    }
+  ]
+}

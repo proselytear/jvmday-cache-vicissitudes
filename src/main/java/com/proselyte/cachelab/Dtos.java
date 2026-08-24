@@ -1,5 +1,10 @@
 package com.proselyte.cachelab;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
@@ -51,17 +56,17 @@ public final class Dtos {
     }
 
     public record CreateProductRequest(
-            String sku,
-            String name,
-            String description,
-            BigDecimal price
+            @NotBlank @Size(max = 128) String sku,
+            @Size(max = 255) @Pattern(regexp = "(?s).*\\S.*") String name,
+            @Size(max = 10_000) String description,
+            @DecimalMin("0.00") @Digits(integer = 17, fraction = 2) BigDecimal price
     ) {
     }
 
     public record UpdateProductRequest(
-            String name,
-            String description,
-            BigDecimal price,
+            @Size(max = 255) @Pattern(regexp = "(?s).*\\S.*") String name,
+            @Size(max = 10_000) String description,
+            @DecimalMin("0.00") @Digits(integer = 17, fraction = 2) BigDecimal price,
             ProductStatus status
     ) {
     }
@@ -95,9 +100,9 @@ public final class Dtos {
     }
 
     public record PermissionRequest(
-            String userId,
-            String tenantId,
-            String role
+            @NotBlank @Size(max = 64) String userId,
+            @NotBlank @Size(max = 64) String tenantId,
+            @NotBlank @Size(max = 64) String role
     ) {
     }
 
@@ -115,9 +120,12 @@ public final class Dtos {
             boolean evictOnProductUpdate,
             boolean invalidationFailure,
             boolean negativeCachingEnabled,
+            boolean negativeCacheInvalidationOnCreate,
             SecurityMode securityMode,
             boolean stampedeProtection,
+            boolean controlledDbFallback,
             boolean localCacheEnabled,
+            boolean versionFenceEnabled,
             RedisMode redisMode,
             String serializationReader,
             String instance,
@@ -143,4 +151,22 @@ public final class Dtos {
             Long dbVersion
     ) {
     }
+
+    public record CacheRaceResultDto(
+            boolean versionFenceEnabled,
+            long readerLoadedVersion,
+            long committedVersion,
+            Long cachedVersion,
+            boolean stale,
+            boolean stalePutRejected
+    ) {
+    }
+
+    public record DbProbeDto(
+            long durationMs,
+            int productCount,
+            Instant observedAt
+    ) {
+    }
+
 }

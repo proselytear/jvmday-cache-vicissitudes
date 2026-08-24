@@ -10,8 +10,10 @@ common:
     backend: filesystem
     filesystem:
       dir: /data/mimir/common
-  replication_factor: 1
+
+ingester:
   ring:
+    replication_factor: 1
     kvstore:
       store: inmemory
 
@@ -34,4 +36,3 @@ ruler_storage:
 
 limits:
   native_histograms_ingestion_enabled: true
-

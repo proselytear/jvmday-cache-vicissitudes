@@ -1,7 +1,9 @@
 package com.proselyte.cachelab;
 
+import jakarta.validation.ConstraintViolationException;
 import java.time.Instant;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,9 +33,26 @@ class ErrorHandling {
         return error(HttpStatus.SERVICE_UNAVAILABLE, "redis_unavailable_fail_closed");
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ExceptionHandler(CacheEvictionFailedException.class)
+    ResponseEntity<Map<String, Object>> cacheEvictionFailed() {
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "cache_eviction_failed");
+    }
+
+    @ExceptionHandler(CacheLoadRejectedException.class)
+    ResponseEntity<Map<String, Object>> cacheLoadRejected() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header("Retry-After", "1")
+                .body(Map.of("timestamp", Instant.now(), "error", "cache_db_fallback_budget_exhausted"));
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class})
     ResponseEntity<Map<String, Object>> validation() {
         return error(HttpStatus.BAD_REQUEST, "validation_failed");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<Map<String, Object>> dataConflict() {
+        return error(HttpStatus.CONFLICT, "data_conflict");
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

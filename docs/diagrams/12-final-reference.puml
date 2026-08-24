@@ -1,16 +1,16 @@
 @startuml
-title Final reference cache design
-rectangle "Application" {
-  component "Authorization before unsafe cache" as Auth
-  component "Versioned cache prefix" as Prefix
-  component "Per-cache TTL + jitter" as TTL
-  component "Single-flight loaders" as SF
-  component "Correctness metrics" as Metrics
-  component "Structured logs + traces" as Logs
+title Итоговый контракт кэша
+rectangle "Приложение" {
+  component "Проверка доступа до чтения кэша" as Auth
+  component "Версия префикса" as Prefix
+  component "TTL и разброс по области" as TTL
+  component "Single-flight загрузчиков" as SF
+  component "Метрики корректности" as Metrics
+  component "Структурированные журналы и трассировки" as Logs
 }
 database Redis
 database PostgreSQL
-cloud "Grafana stack" as Obs
+cloud "Стек Grafana" as Obs
 
 Auth --> Redis
 Prefix --> Redis

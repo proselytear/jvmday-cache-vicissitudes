@@ -1,61 +1,346 @@
 {
   "uid": "cache-final-reference",
-  "title": "11 Final Reference",
+  "title": "11 Метрики и отказные тесты",
+  "description": "Единый итоговый экран: эксплуатационные метрики кэша и измеримые результаты отказных сценариев.",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 3,
   "refresh": "5s",
-  "tags": ["cache-lab", "final-reference"],
+  "tags": ["cache-lab", "final-reference", "failure-drills"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
-      "type": "timeseries",
-      "title": "HTTP latency and traffic",
+      "type": "text",
+      "title": "Как читать итоговый экран",
+      "options": {
+        "mode": "markdown",
+        "content": "**Попадания и промахи: только начало.** Здесь рядом видны задержки загрузки, ошибки, устаревшие данные, резервные обращения к БД, давление на пул и состояние Redis.\n\nСоответствие имен: cache.eviction -> cache_removals_total. В лаборатории нет фонового refresh-ahead, поэтому cache.refresh.failures не публикуется; ошибки инвалидации показаны отдельно. Сценарий релиза проверяет чтение DTO V1 кодом V2 и расхождение локальных кэшей двух JVM. Это проверка совместимости, а не имитация переключения blue-green трафика."
+      },
+      "gridPos": {"h": 3, "w": 24, "x": 0, "y": 0}
+    },
+    {
+      "type": "stat",
+      "title": "Операции кэша за выбранный диапазон",
+      "description": "Реальные счетчики Micrometer/Spring Cache. Удаление служит прикладным аналогом cache.eviction.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {"decimals": 0, "unit": "short"},
+        "overrides": []
+      },
       "targets": [
-        {"expr": "sum by (uri) (rate(http_server_requests_seconds_count{application=\"cache-vicissitudes-lab\"}[1m]))", "legendFormat": "rps {{uri}}"},
-        {"expr": "histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{application=\"cache-vicissitudes-lab\"}[2m])))", "legendFormat": "p95 {{uri}}"}
+        {
+          "expr": "sum(increase(cache_gets_total{result=\"hit\"}[$__range])) or vector(0)",
+          "legendFormat": "попадания",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_gets_total{result=\"miss\"}[$__range])) or vector(0)",
+          "legendFormat": "промахи",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_puts_total[$__range])) or vector(0)",
+          "legendFormat": "записи",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_removals_total[$__range])) or vector(0)",
+          "legendFormat": "удаления",
+          "instant": true
+        }
       ],
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
+      "gridPos": {"h": 4, "w": 8, "x": 0, "y": 3}
+    },
+    {
+      "type": "stat",
+      "title": "Задержки и сбои загрузки",
+      "description": "HTTP и загрузчик БД считаются по гистограммам за выбранный диапазон. Сбои включают отказ ограничителя и ошибку разрешенной загрузки.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {"decimals": 0, "unit": "ms"},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "cache.load.failures"},
+            "properties": [{"id": "unit", "value": "short"}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (increase(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[$__range])))) or vector(0)",
+          "legendFormat": "HTTP p95",
+          "instant": true
+        },
+        {
+          "expr": "(1000 * histogram_quantile(0.99, sum by (le) (increase(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[$__range])))) or vector(0)",
+          "legendFormat": "HTTP p99",
+          "instant": true
+        },
+        {
+          "expr": "(1000 * histogram_quantile(0.95, sum by (le) (increase(cache_demo_product_card_db_load_duration_seconds_bucket[$__range])))) or vector(0)",
+          "legendFormat": "загрузка БД p95",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_cache_load_failures_total[$__range])) or vector(0)",
+          "legendFormat": "cache.load.failures",
+          "instant": true
+        }
+      ],
+      "gridPos": {"h": 4, "w": 8, "x": 8, "y": 3}
+    },
+    {
+      "type": "stat",
+      "title": "Давление на БД и Redis",
+      "description": "Пиковое ожидание Hikari, Redis p99 и счетчики TTL/вытеснений за выбранный диапазон.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {"decimals": 0, "unit": "short"},
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Redis p99"},
+            "properties": [{"id": "unit", "value": "ms"}, {"id": "decimals", "value": 2}]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "max(max_over_time(hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}[$__range])) or vector(0)",
+          "legendFormat": "Hikari: максимум ожидающих",
+          "instant": true
+        },
+        {
+          "expr": "(max(max_over_time(redis_latency_percentiles_usec{cmd=~\"get|set|eval|evalsha\",quantile=\"99\"}[$__range])) / 1000) or vector(0)",
+          "legendFormat": "Redis p99",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(redis_expired_keys_total[$__range])) or vector(0)",
+          "legendFormat": "истекшие ключи",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(redis_evicted_keys_total[$__range])) or vector(0)",
+          "legendFormat": "вытесненные ключи",
+          "instant": true
+        }
+      ],
+      "gridPos": {"h": 4, "w": 8, "x": 16, "y": 3}
     },
     {
       "type": "timeseries",
-      "title": "Cache loaders and cold rebuilds",
+      "title": "1. Попадания / промахи / записи / удаления",
+      "description": "Частота операций. Высокая доля попаданий не отменяет ошибок корректности в нижнем ряду.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "unit": "ops",
+          "custom": {"axisLabel": "операций/с"}
+        },
+        "overrides": []
+      },
       "targets": [
-        {"expr": "sum by (cache_name) (rate(cache_demo_cache_loader_invocations_total[1m]))", "legendFormat": "loader {{cache_name}}"},
-        {"expr": "sum by (cache_name) (rate(cache_demo_cold_cache_rebuilds_total[1m]))", "legendFormat": "rebuild {{cache_name}}"}
+        {"expr": "sum(rate(cache_gets_total{result=\"hit\"}[30s]))", "legendFormat": "попадания/с"},
+        {"expr": "sum(rate(cache_gets_total{result=\"miss\"}[30s]))", "legendFormat": "промахи/с"},
+        {"expr": "sum(rate(cache_puts_total[30s]))", "legendFormat": "записи/с"},
+        {"expr": "sum(rate(cache_removals_total[30s]))", "legendFormat": "удаления/с"}
       ],
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0}
+      "gridPos": {"h": 6, "w": 8, "x": 0, "y": 7}
     },
     {
       "type": "timeseries",
-      "title": "Correctness guardrails",
+      "title": "2. HTTP p95/p99 и p95 загрузки БД",
+      "description": "Миллисекунды. Пики массовых промахов и недоступности Redis должны быть видны рядом с обычной задержкой.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "unit": "ms",
+          "custom": {"axisLabel": "задержка, мс"}
+        },
+        "overrides": []
+      },
       "targets": [
-        {"expr": "sum(rate(cache_demo_stale_reads_total[1m]))", "legendFormat": "stale reads/sec"},
-        {"expr": "sum(rate(cache_demo_auth_mismatch_total[1m]))", "legendFormat": "auth mismatches/sec"},
-        {"expr": "sum(rate(cache_demo_deserialization_errors_total[1m]))", "legendFormat": "deserialization errors/sec"},
-        {"expr": "sum(rate(cache_demo_cache_eviction_errors_total[1m]))", "legendFormat": "eviction errors/sec"}
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))",
+          "legendFormat": "HTTP p95"
+        },
+        {
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{uri=\"/api/products/{productId}/card\"}[30s])))",
+          "legendFormat": "HTTP p99"
+        },
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(cache_demo_product_card_db_load_duration_seconds_bucket[30s])))",
+          "legendFormat": "загрузка БД p95"
+        }
       ],
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+      "gridPos": {"h": 6, "w": 8, "x": 8, "y": 7}
     },
     {
       "type": "timeseries",
-      "title": "Blast radius signals",
+      "title": "3. Ожидание Hikari и Redis p99",
+      "description": "Очередь к БД и задержка Redis на одной временной оси. Redis p99 использует правую шкалу.",
       "datasource": {"type": "prometheus", "uid": "mimir"},
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "unit": "short",
+          "custom": {"axisLabel": "ожидание Hikari"}
+        },
+        "overrides": [
+          {
+            "matcher": {"id": "byName", "options": "Redis p99"},
+            "properties": [
+              {"id": "unit", "value": "ms"},
+              {"id": "decimals", "value": 2},
+              {"id": "custom.axisPlacement", "value": "right"},
+              {"id": "custom.axisLabel", "value": "Redis p99, мс"}
+            ]
+          }
+        ]
+      },
       "targets": [
-        {"expr": "hikaricp_connections_active{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari active {{instance}}"},
-        {"expr": "hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"}", "legendFormat": "hikari pending {{instance}}"},
-        {"expr": "sum(rate(cache_demo_redis_outage_fallback_total[1m]))", "legendFormat": "redis fallback/sec"}
+        {
+          "expr": "sum(hikaricp_connections_pending{application=\"cache-vicissitudes-lab\"})",
+          "legendFormat": "Hikari: ожидают"
+        },
+        {
+          "expr": "max(redis_latency_percentiles_usec{cmd=~\"get|set|eval|evalsha\",quantile=\"99\"}) / 1000",
+          "legendFormat": "Redis p99"
+        }
       ],
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+      "gridPos": {"h": 6, "w": 8, "x": 16, "y": 7}
     },
     {
-      "type": "logs",
-      "title": "Reference implementation logs",
-      "datasource": {"type": "loki", "uid": "loki"},
-      "targets": [{"expr": "{job=\"cache-vicissitudes-lab\"} | json"}],
-      "gridPos": {"h": 10, "w": 24, "x": 0, "y": 16}
+      "type": "stat",
+      "title": "Корректность и восстановление: события за диапазон",
+      "description": "Именно эти сигналы объясняют, почему высокая доля попаданий сама по себе ничего не доказывает.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {"decimals": 0, "unit": "short"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(cache_demo_stale_reads_total[$__range])) or vector(0)",
+          "legendFormat": "обнаружено устаревание",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_db_fallback_decisions_total{outcome=\"stale-served\"}[$__range])) or vector(0)",
+          "legendFormat": "отдано устаревшее",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_stale_put_rejected_total[$__range])) or vector(0)",
+          "legendFormat": "отклонена устаревшая запись",
+          "instant": true
+        },
+        {
+          "expr": "(sum(increase(cache_demo_cache_eviction_errors_total[$__range])) or vector(0)) + (sum(increase(cache_demo_invalidation_outbox_total{outcome=\"retry\"}[$__range])) or vector(0))",
+          "legendFormat": "ошибки инвалидации",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_deserialization_errors_total[$__range])) or vector(0)",
+          "legendFormat": "ошибки десериализации",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_db_fallback_total[$__range])) or vector(0)",
+          "legendFormat": "резервная загрузка из БД",
+          "instant": true
+        }
+      ],
+      "gridPos": {"h": 7, "w": 12, "x": 0, "y": 13}
+    },
+    {
+      "type": "stat",
+      "title": "Отказные тесты: подтвержденные события",
+      "description": "Каждая ненулевая ячейка создается отдельным воспроизводимым сценарием из make demo-metrics.",
+      "datasource": {"type": "prometheus", "uid": "mimir"},
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "textMode": "value_and_name",
+        "wideLayout": true
+      },
+      "fieldConfig": {
+        "defaults": {"decimals": 0, "unit": "short"},
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(cache_demo_redis_outage_fallback_total[$__range])) or vector(0)",
+          "legendFormat": "Redis недоступен",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_cold_cache_rebuilds_total[$__range])) or vector(0)",
+          "legendFormat": "массовые промахи",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_cache_loader_invocations_total{cache_name=\"catalog-page\",scenario=\"non-locking-sync-false\"}[$__range])) or vector(0)",
+          "legendFormat": "TTL популярного ключа",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_auth_mismatch_total[$__range])) or vector(0)",
+          "legendFormat": "права доступа",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_deserialization_errors_total[$__range])) or vector(0)",
+          "legendFormat": "DTO V1 -> V2",
+          "instant": true
+        },
+        {
+          "expr": "sum(increase(cache_demo_local_cache_stale_reads_total[$__range])) or vector(0)",
+          "legendFormat": "два JVM / локальный кэш",
+          "instant": true
+        }
+      ],
+      "gridPos": {"h": 7, "w": 12, "x": 12, "y": 13}
     }
   ]
 }

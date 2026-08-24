@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 set -eu
-BASE_URL="${BASE_URL:-http://localhost:8080}"
-curl -fsS -X POST "$BASE_URL/api/admin/cache/warm"
-printf "\n"
 
+# shellcheck source=scripts/local-stack.sh
+. "$(dirname "$0")/local-stack.sh"
+post_all_running "/api/admin/cache/warm"

@@ -79,7 +79,7 @@ class Product {
 
     void update(Dtos.UpdateProductRequest request) {
         if (request.name() != null) {
-            this.name = request.name();
+            this.name = request.name().strip();
         }
         if (request.description() != null) {
             this.description = request.description();
@@ -90,7 +90,6 @@ class Product {
         if (request.status() != null) {
             this.status = request.status();
         }
-        this.version++;
         this.updatedAt = Instant.now();
     }
 

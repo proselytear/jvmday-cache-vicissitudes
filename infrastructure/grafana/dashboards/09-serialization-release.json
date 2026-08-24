@@ -1,19 +1,19 @@
 {
   "uid": "cache-serialization-release",
-  "title": "09 Serialization / Release",
+  "title": "09 Сериализация и релиз",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "5s",
   "tags": ["cache-lab"],
   "time": {"from": "now-30m", "to": "now"},
   "panels": [
     {
       "type": "timeseries",
-      "title": "Deserialization errors and DB fallback",
+      "title": "Ошибки десериализации и загрузка из БД",
       "datasource": {"type": "prometheus", "uid": "mimir"},
       "targets": [
-        {"expr": "sum(increase(cache_demo_deserialization_errors_total[5m]))", "legendFormat": "deserialization errors"},
-        {"expr": "sum(increase(cache_demo_db_fallback_total[5m]))", "legendFormat": "db fallback"}
+        {"expr": "sum(increase(cache_demo_deserialization_errors_total[5m]))", "legendFormat": "ошибки десериализации"},
+        {"expr": "sum(increase(cache_demo_db_fallback_total[5m]))", "legendFormat": "загрузки из БД"}
       ],
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0}
     },

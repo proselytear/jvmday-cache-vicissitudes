@@ -1,20 +1,19 @@
 @startuml
-title Stale data after update
-actor Client
-participant App
+title Устаревшие данные после изменения
+actor "Клиент" as Client
+participant "Приложение" as App
 database Redis
 database PostgreSQL
 
-Client -> App: GET product card
+Client -> App: GET карточки товара
 App -> Redis: SET version=1
-Client -> App: PATCH product
-App -> PostgreSQL: update version=2
-PostgreSQL --> App: ok
+Client -> App: PATCH товара
+App -> PostgreSQL: изменение version=2
+PostgreSQL --> App: успешно
 note over App,Redis
-Bug branch skips eviction.
+Ошибочный сценарий пропускает инвалидацию.
 end note
-Client -> App: GET product card
+Client -> App: GET карточки товара
 App -> Redis: GET version=1
-App --> Client: stale version=1
+App --> Client: устаревшая version=1
 @enduml
-
