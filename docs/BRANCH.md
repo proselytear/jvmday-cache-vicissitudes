@@ -1,31 +1,37 @@
-# main
+# demo/01-cacheable-happy-path
 
-`main` содержит итоговый код, инфраструктуру, k6-сценарии, дашборды и документацию.
+Акт 2: Redis помогает
 
-Сценарий по умолчанию: `final-reference`.
+Проблема: Прогретый Redis снижает задержку и частоту обращений к БД.
 
-Основные команды:
-
-```sh
-make verify
-make talk-up
-make smoke
-make demo-performance
-make demo-db-degradation
-make demo-metrics
-```
+Сценарий по умолчанию: `01-cacheable-happy-path`
 
 Основные HTTP-точки:
-
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `GET /api/catalog/pages/{page}`
 - `GET /api/accounts/{accountId}`
-- `POST /api/admin/demo/scenario/{scenario}`
+- `POST /api/admin/demo/scenario/01-cacheable-happy-path`
 
-Итоговые дашборды:
+k6:
+- `load/k6/01-cacheable-happy-path.js`
 
-- `11 Метрики и отказные тесты`
-- `13 Скрытая деградация БД`
+Команды Makefile:
+- `make talk-up`
+- `make demo-01`
 
-Ключевой тезис: для каждой области кэша отдельно определяются свежесть, ключ, инвалидация, поведение при отказе, совместимость релизов и наблюдаемость.
+Grafana:
+- 02 До и после: без кэша и с Redis
+
+Метрики для проверки:
+- `http_server_requests_seconds_bucket`
+- `hikaricp_connections_active`
+- `hikaricp_connections_pending`
+- `cache_demo_cache_loader_invocations_total`
+- счетчики конкретного сценария из `docs/METRICS.md`
+
+Проверка:
+Запустите `make demo-01` и проверьте утверждения k6 вместе с указанным дашбордом Grafana.
+
+Тезис доклада:
+Прогретый Redis снижает задержку и частоту обращений к БД.
