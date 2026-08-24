@@ -1,31 +1,37 @@
-# main
+# demo/12-serialization-release-bug
 
-`main` содержит итоговый код, инфраструктуру, k6-сценарии, дашборды и документацию.
+Акт 5: совместимость релизов
 
-Сценарий по умолчанию: `final-reference`.
+Проблема: Старый объект в кэше вызывает ошибку десериализации, резервную загрузку из БД и восстановление записи.
 
-Основные команды:
-
-```sh
-make verify
-make talk-up
-make smoke
-make demo-performance
-make demo-db-degradation
-make demo-metrics
-```
+Сценарий по умолчанию: `12-serialization-release-bug`
 
 Основные HTTP-точки:
-
 - `GET /api/products/{productId}/card`
 - `PATCH /api/products/{productId}`
 - `GET /api/catalog/pages/{page}`
 - `GET /api/accounts/{accountId}`
-- `POST /api/admin/demo/scenario/{scenario}`
+- `POST /api/admin/demo/scenario/12-serialization-release-bug`
 
-Итоговые дашборды:
+k6:
+- `load/k6/12-serialization-release-bug.js`
 
-- `11 Метрики и отказные тесты`
-- `13 Скрытая деградация БД`
+Команды Makefile:
+- `make talk-up`
+- `make demo-12`
 
-Ключевой тезис: для каждой области кэша отдельно определяются свежесть, ключ, инвалидация, поведение при отказе, совместимость релизов и наблюдаемость.
+Grafana:
+- 09 Сериализация и релиз
+
+Метрики для проверки:
+- `http_server_requests_seconds_bucket`
+- `hikaricp_connections_active`
+- `hikaricp_connections_pending`
+- `cache_demo_cache_loader_invocations_total`
+- счетчики конкретного сценария из `docs/METRICS.md`
+
+Проверка:
+Запустите `make demo-12` и проверьте утверждения k6 вместе с указанным дашбордом Grafana.
+
+Тезис доклада:
+Старый объект в кэше вызывает ошибку десериализации, резервную загрузку из БД и восстановление записи.
