@@ -72,7 +72,7 @@ server:
 cache-lab:
   instance-id: ${INSTANCE_ID:app}
   demo:
-    default-scenario: ${DEMO_SCENARIO:final-reference}
+    default-scenario: ${DEMO_SCENARIO:03-stale-data-bug}
     product-card-db-delay-ms: ${PRODUCT_CARD_DB_DELAY_MS:80}
     catalog-page-db-delay-ms: ${CATALOG_PAGE_DB_DELAY_MS:300}
     account-db-delay-ms: ${ACCOUNT_DB_DELAY_MS:50}
